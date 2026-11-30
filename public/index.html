@@ -31,6 +31,10 @@
       Los marcadores sobreviven a la minificacion porque vue.config.js los excluye con
       minify.ignoreCustomComments. No cambiarles el texto sin cambiar tambien seo.php y esa regex.
 
+      data-seo va SIEMPRE como ULTIMO atributo de cada meta/link/script (<meta property="og:image"
+      content="..." data-seo>): con data-seo delante de property/name WhatsApp no lee las metas y la
+      vista previa pierde imagen y descripcion (probado en la mision truvari-vista-previa-android).
+
       Open Graph / Twitter Card: es lo que leen WhatsApp, Instagram y Facebook para armar la vista
       previa cuando el comercio comparte el link de su tienda. El crawler de Meta NO ejecuta
       JavaScript. Los valores por defecto los inyecta vue.config.js desde las VUE_APP_SITE_* que
@@ -38,18 +42,18 @@
     -->
     <!--seo:head-->
     <title data-seo><%= htmlWebpackPlugin.options.title %></title>
-    <meta data-seo name="description" content="<%= htmlWebpackPlugin.options.siteDescription %>">
-    <meta data-seo property="og:type" content="website">
-    <meta data-seo property="og:title" content="<%= htmlWebpackPlugin.options.siteName %>">
-    <meta data-seo property="og:description" content="<%= htmlWebpackPlugin.options.siteDescription %>">
-    <meta data-seo property="og:url" content="<%= htmlWebpackPlugin.options.siteUrl %>">
-    <meta data-seo property="og:image" content="<%= htmlWebpackPlugin.options.siteImage %>">
-    <meta data-seo property="og:image:width" content="1200">
-    <meta data-seo property="og:image:height" content="630">
-    <meta data-seo name="twitter:card" content="summary_large_image">
-    <meta data-seo name="twitter:title" content="<%= htmlWebpackPlugin.options.siteName %>">
-    <meta data-seo name="twitter:description" content="<%= htmlWebpackPlugin.options.siteDescription %>">
-    <meta data-seo name="twitter:image" content="<%= htmlWebpackPlugin.options.siteImage %>">
+    <meta name="description" content="<%= htmlWebpackPlugin.options.siteDescription %>" data-seo>
+    <meta property="og:type" content="website" data-seo>
+    <meta property="og:title" content="<%= htmlWebpackPlugin.options.siteName %>" data-seo>
+    <meta property="og:description" content="<%= htmlWebpackPlugin.options.siteDescription %>" data-seo>
+    <meta property="og:url" content="<%= htmlWebpackPlugin.options.siteUrl %>" data-seo>
+    <meta property="og:image" content="<%= htmlWebpackPlugin.options.siteImage %>" data-seo>
+    <meta property="og:image:width" content="1200" data-seo>
+    <meta property="og:image:height" content="630" data-seo>
+    <meta name="twitter:card" content="summary_large_image" data-seo>
+    <meta name="twitter:title" content="<%= htmlWebpackPlugin.options.siteName %>" data-seo>
+    <meta name="twitter:description" content="<%= htmlWebpackPlugin.options.siteDescription %>" data-seo>
+    <meta name="twitter:image" content="<%= htmlWebpackPlugin.options.siteImage %>" data-seo>
     <!--/seo:head-->
     <!--
       Configuración de la tienda en runtime (misión versiones-tienda, 1/10/2026): define la global
