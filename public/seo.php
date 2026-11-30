@@ -411,6 +411,13 @@ function seo_imagen_es_del_conversor($imagen)
 /**
  * Arma las etiquetas del head a partir de la respuesta de la API. Todas llevan data-seo para que
  * src/main.js las saque antes de montar Vue (despues el head lo maneja vue-meta).
+ *
+ * IMPORTANTE: en meta, link y script el atributo data-seo va SIEMPRE AL FINAL
+ * (<meta property="og:image" content="..." data-seo>), nunca delante de property/name/rel/type.
+ * Probado con WhatsApp real (mision truvari-vista-previa-android): con data-seo delante la vista
+ * previa pierde la imagen y la descripcion (queda solo el titulo) y ni siquiera pide la imagen;
+ * con data-seo al final la ficha sale completa. main.js y seo_servidor.js buscan por el selector
+ * [data-seo], que no depende de la posicion del atributo. <title data-seo> no cambia (solo tiene ese).
  */
 function seo_armar_head($datos)
 {
@@ -424,36 +431,36 @@ function seo_armar_head($datos)
     // Las metas de la imagen van pegadas al titulo, al principio del head: algunos crawlers (WhatsApp
     // en Android) leen solo los primeros KB del HTML y las metas de abajo no les llegaban.
     if ($imagen !== null) {
-        $h[] = '<meta data-seo property="og:image" content="' . seo_e($imagen) . '">';
+        $h[] = '<meta property="og:image" content="' . seo_e($imagen) . '" data-seo>';
         if (strpos($imagen, 'https://') === 0) {
-            $h[] = '<meta data-seo property="og:image:secure_url" content="' . seo_e($imagen) . '">';
+            $h[] = '<meta property="og:image:secure_url" content="' . seo_e($imagen) . '" data-seo>';
         }
         // Tipo y medidas solo cuando la imagen es la que sirve el conversor de tienda-api (JPEG
         // 1200x630 garantizado): para cualquier otra URL declararlas seria mentir.
         if (seo_imagen_es_del_conversor($imagen)) {
-            $h[] = '<meta data-seo property="og:image:type" content="image/jpeg">';
-            $h[] = '<meta data-seo property="og:image:width" content="1200">';
-            $h[] = '<meta data-seo property="og:image:height" content="630">';
+            $h[] = '<meta property="og:image:type" content="image/jpeg" data-seo>';
+            $h[] = '<meta property="og:image:width" content="1200" data-seo>';
+            $h[] = '<meta property="og:image:height" content="630" data-seo>';
         }
-        $h[] = '<meta data-seo property="og:image:alt" content="' . seo_e($titulo) . '">';
+        $h[] = '<meta property="og:image:alt" content="' . seo_e($titulo) . '" data-seo>';
     }
-    $h[] = '<meta data-seo name="description" content="' . seo_e($descripcion) . '">';
+    $h[] = '<meta name="description" content="' . seo_e($descripcion) . '" data-seo>';
     if ($canonica !== null) {
-        $h[] = '<link data-seo rel="canonical" href="' . seo_e($canonica) . '">';
+        $h[] = '<link rel="canonical" href="' . seo_e($canonica) . '" data-seo>';
     }
-    $h[] = '<meta data-seo name="robots" content="' . seo_e($datos['robots']) . '">';
-    $h[] = '<meta data-seo property="og:type" content="' . seo_e($datos['og_type']) . '">';
-    $h[] = '<meta data-seo property="og:title" content="' . seo_e($titulo) . '">';
-    $h[] = '<meta data-seo property="og:description" content="' . seo_e($descripcion) . '">';
+    $h[] = '<meta name="robots" content="' . seo_e($datos['robots']) . '" data-seo>';
+    $h[] = '<meta property="og:type" content="' . seo_e($datos['og_type']) . '" data-seo>';
+    $h[] = '<meta property="og:title" content="' . seo_e($titulo) . '" data-seo>';
+    $h[] = '<meta property="og:description" content="' . seo_e($descripcion) . '" data-seo>';
     if ($canonica !== null) {
-        $h[] = '<meta data-seo property="og:url" content="' . seo_e($canonica) . '">';
+        $h[] = '<meta property="og:url" content="' . seo_e($canonica) . '" data-seo>';
     }
-    $h[] = '<meta data-seo name="twitter:card" content="' . ($imagen !== null ? 'summary_large_image' : 'summary') . '">';
-    $h[] = '<meta data-seo name="twitter:title" content="' . seo_e($titulo) . '">';
-    $h[] = '<meta data-seo name="twitter:description" content="' . seo_e($descripcion) . '">';
+    $h[] = '<meta name="twitter:card" content="' . ($imagen !== null ? 'summary_large_image' : 'summary') . '" data-seo>';
+    $h[] = '<meta name="twitter:title" content="' . seo_e($titulo) . '" data-seo>';
+    $h[] = '<meta name="twitter:description" content="' . seo_e($descripcion) . '" data-seo>';
     if ($imagen !== null) {
-        $h[] = '<meta data-seo name="twitter:image" content="' . seo_e($imagen) . '">';
-        $h[] = '<meta data-seo name="twitter:image:alt" content="' . seo_e($titulo) . '">';
+        $h[] = '<meta name="twitter:image" content="' . seo_e($imagen) . '" data-seo>';
+        $h[] = '<meta name="twitter:image:alt" content="' . seo_e($titulo) . '" data-seo>';
     }
     foreach ($datos['json_ld'] as $bloque) {
         if (!is_array($bloque)) {
@@ -465,7 +472,7 @@ function seo_armar_head($datos)
         if ($json === false) {
             continue;
         }
-        $h[] = '<script data-seo type="application/ld+json">' . $json . '</script>';
+        $h[] = '<script type="application/ld+json" data-seo>' . $json . '</script>';
     }
     return implode('', $h);
 }
