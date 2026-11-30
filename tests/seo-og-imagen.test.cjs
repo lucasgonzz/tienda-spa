@@ -45,9 +45,10 @@ const INDEX_REAL = fs.readFileSync(path.join(raiz, 'public', 'index.html'), 'utf
 // Index mínimo con los marcadores y el contenedor de la app
 const INDEX_MINIMO = '<!DOCTYPE html><html><head><meta charset="utf-8"><!--seo:head--><title data-seo>x</title><!--/seo:head--></head><body><div id=app></div></body></html>'
 
-// Devuelve las etiquetas <meta ... > del HTML en orden
+// Devuelve las etiquetas <meta ... data-seo> del HTML en orden (data-seo es el ULTIMO atributo:
+// con data-seo delante WhatsApp no lee las metas; mision truvari-vista-previa-android)
 function metas(html) {
-	return html.match(/<meta data-seo [^>]*>/g) || []
+	return html.match(/<meta [^>]*\sdata-seo>/g) || []
 }
 
 // Clave de cada meta (property o name)
@@ -75,7 +76,7 @@ test('CA24: URL nueva .jpg declara og:image completo, contiguo y en orden, con a
 	assert.ok(claves.includes('twitter:image'))
 	assert.ok(claves.includes('twitter:image:alt'))
 	assert.equal((html.match(/property="og:image"/g) || []).length, 1)
-	// Todas llevan data-seo (la regex de metas ya lo exige): ninguna og:image* sin data-seo
+	// Todas llevan data-seo (la regex de metas ya lo exige, y al final): ninguna og:image* sin data-seo
 	assert.equal((html.match(/<meta (?![^>]*data-seo)[^>]*og:image/g) || []).length, 0)
 })
 
@@ -134,4 +135,74 @@ test('CA28: seo_armar_html con el index real reemplaza la región y el #app', ()
 	assert.notEqual(html, 'NULL')
 	assert.ok(html.includes('class="seo-contenido"'))
 	assert.ok(html.includes('property="og:image:width"'))
+})
+
+// ---------------------------------------------------------------------------------------------
+// Mision truvari-vista-previa-android: WhatsApp NO lee las metas Open Graph cuando data-seo va
+// ANTES de property/name (muestra solo el titulo, sin descripcion ni imagen). data-seo tiene que ir
+// como ULTIMO atributo de cada meta/link/script de la region SEO.
+// ---------------------------------------------------------------------------------------------
+
+// Devuelve el texto de la region SEO (entre los marcadores, sin ellos)
+function region_seo(html) {
+	const inicio = html.indexOf('<!--seo:head-->')
+	const fin = html.indexOf('<!--/seo:head-->')
+	assert.ok(inicio >= 0 && fin > inicio, 'faltan los marcadores de la region SEO')
+	return html.slice(inicio + '<!--seo:head-->'.length, fin)
+}
+
+// Etiquetas meta/link/script de abrir de la region; respeta comillas (el index real trae <%= ... %>)
+function etiquetas_seo(region) {
+	return region.match(/<(?:meta|link|script)\b(?:"[^"]*"|[^>"])*>/g) || []
+}
+
+// Verifica que cada etiqueta lleve data-seo y que sea el ultimo atributo (nunca el primero)
+function verificar_data_seo_al_final(etiquetas, origen) {
+	assert.ok(etiquetas.length > 0, origen + ': no se encontraron etiquetas')
+	etiquetas.forEach(function (etiqueta) {
+		assert.ok(
+			!/^<(?:meta|link|script)\s+data-seo\b/.test(etiqueta),
+			origen + ': data-seo va ANTES de otro atributo: ' + etiqueta
+		)
+		assert.ok(
+			/\sdata-seo>$/.test(etiqueta),
+			origen + ': data-seo debe ser el ultimo atributo: ' + etiqueta
+		)
+	})
+}
+
+test('TV1: seo.php emite data-seo como ultimo atributo en meta, link y script ld+json', () => {
+	const entrada = datos(URL_NUEVA)
+	entrada.json_ld = [{ '@type': 'Product', name: 'Malbec' }]
+	const html = correr({ index: INDEX_MINIMO, datos: entrada })
+	const etiquetas = etiquetas_seo(region_seo(html))
+	// Cuenta esperada: 8 de imagen + description + canonical + robots + 3 og + url + 3 twitter + 2 twitter:image + script
+	assert.ok(etiquetas.some(function (e) { return e.startsWith('<link') }), 'falta el <link canonical>')
+	assert.ok(etiquetas.some(function (e) { return e.startsWith('<script') }), 'falta el <script ld+json>')
+	assert.ok(etiquetas.filter(function (e) { return e.startsWith('<meta') }).length >= 15)
+	verificar_data_seo_al_final(etiquetas, 'seo.php')
+	// Forma exacta de los casos que lee WhatsApp y del script
+	assert.ok(html.includes('<meta property="og:image" content="' + URL_NUEVA + '" data-seo>'))
+	assert.ok(html.includes('<link rel="canonical" href="https://tienda.test/producto/malbec" data-seo>'))
+	assert.ok(html.includes('<script type="application/ld+json" data-seo>'))
+	// El <title> solo tiene ese atributo y queda igual
+	assert.ok(html.includes('<title data-seo>'))
+})
+
+test('TV2: seo.php sin imagen ni canonica tambien deja data-seo al final', () => {
+	const entrada = datos(null)
+	entrada.canonica = null
+	const etiquetas = etiquetas_seo(region_seo(correr({ index: INDEX_MINIMO, datos: entrada })))
+	verificar_data_seo_al_final(etiquetas, 'seo.php sin imagen')
+})
+
+test('TV3: index.html (region por defecto) tiene las 12 metas con data-seo al final', () => {
+	const etiquetas = etiquetas_seo(region_seo(INDEX_REAL))
+	assert.equal(etiquetas.filter(function (e) { return e.startsWith('<meta') }).length, 12)
+	verificar_data_seo_al_final(etiquetas, 'index.html')
+})
+
+test('TV4: el index real ya armado por seo.php conserva data-seo al final en toda la region', () => {
+	const html = correr({ index: INDEX_REAL, datos: datos(URL_NUEVA) })
+	verificar_data_seo_al_final(etiquetas_seo(region_seo(html)), 'index real armado')
 })
