@@ -208,3 +208,30 @@ test('las opciones tardías de otra marca se descartan y la patente sin coincide
 	assert.match(vm.plate_error, /marca, modelo y año/i)
 	vm.$destroy()
 })
+
+test('volver desde Catálogo recupera la categoría de la URL sólo en tiendas habilitadas', () => {
+	const app = load('App.vue').default
+	const calls = []
+	let enabled = false
+	const route = { name: 'Home', params: { category: 'filtros' }, query: {} }
+	const vm = {
+		...app.methods,
+		$route: route,
+		data_loaded: true,
+		$store: {
+			state: { categories: {} },
+			getters: { get 'vehicle_compatibility/enabled'() { return enabled } },
+			commit: (...args) => calls.push(args),
+		},
+		getCategory: () => calls.push('loads category'),
+	}
+	app.watch.$route.call(vm, route)
+	assert.deepEqual(calls, [])
+	enabled = true
+	app.watch.$route.call(vm, route)
+	assert.deepEqual(calls, [
+		['categories/soltar_seleccion_por_cambio_de_identidad'],
+		['categories/setIsFromSearch', false],
+		'loads category',
+	])
+})
