@@ -7,7 +7,10 @@
 			Catálogo
 		</h2>
 
+		<vehicle-compatibility v-if="vehicle_enabled" catalog></vehicle-compatibility>
+		<articles-list v-if="active_vehicle"></articles-list>
 		<section
+		v-if="!active_vehicle"
 		class="catalogo-page__section">
 			<h3
 			class="catalogo-page__subheading">
@@ -42,6 +45,7 @@
 		</section>
 
 		<section
+		v-if="!active_vehicle"
 		class="catalogo-page__section catalogo-page__section--brands">
 			<h3
 			class="catalogo-page__subheading">
@@ -87,6 +91,8 @@ export default {
 		}
 	},
 	components: {
+		VehicleCompatibility: () => import('@/components/vehicle-compatibility/Index'),
+		ArticlesList: () => import('@/components/home/components/articles-list/Index'),
 		Category: () => import('@/components/catalogo/Category'),
 	},
 	mixins: [categories_mixin],
@@ -96,6 +102,14 @@ export default {
 		}
 	},
 	computed: {
+		/* El catálogo incluye el selector si el servidor habilita la extensión. */
+		vehicle_enabled() {
+			return this.$store.getters['vehicle_compatibility/enabled']
+		},
+		/* El vehículo recordado transforma el catálogo en un listado de repuestos. */
+		active_vehicle() {
+			return this.$store.getters['vehicle_compatibility/active_vehicle']
+		},
 		categories() {
 			return this.$store.state.categories.categories
 		},
@@ -110,6 +124,9 @@ export default {
 		},
 	},
 	created() {
+		if (this.active_vehicle) {
+			this.$store.dispatch('categories/refresh_for_vehicle', { catalog: true })
+		}
 		let st = this.$store.state.categories
 		if (!st.brands.length && !st.loading_brands) {
 			this.$store.dispatch('categories/getBrands')

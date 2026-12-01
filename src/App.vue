@@ -193,6 +193,39 @@ export default {
         },
     },
     watch: {
+        /**
+         * Reproduce una ruta de catálogo al usar historial cuando está habilitado el selector.
+         * Las navegaciones por menú y buscador ya cargan la selección antes de mover la ruta.
+         *
+         * @param {object} to Ruta de destino.
+         */
+        $route(to) {
+            if (!this.data_loaded || to.name !== 'Home' || !this.$store.getters['vehicle_compatibility/enabled']) {
+                return
+            }
+            const catalog = this.$store.state.categories
+            const category = to.params.category || 'ultimos-ingresados'
+            if (category === 'ultimos-ingresados') {
+                const query = to.query.q
+                if (query) {
+                    if (!catalog.is_from_search || catalog.submitted_search_query !== query) {
+                        this.getSearchFromUrl()
+                    }
+                } else if (catalog.is_from_search || catalog.selected_category || catalog.selected_sub_category
+                    || catalog.selected_brand || catalog.selected_bodega || catalog.selected_cepa || !catalog.pedido_de_la_home) {
+                    this.$store.dispatch('categories/refresh_for_vehicle', { catalog: true })
+                }
+                return
+            }
+            if (this.vehicle_category_matches(to, catalog)) {
+                return
+            }
+            this.$store.commit('categories/soltar_seleccion_por_cambio_de_identidad')
+            this.$store.commit('categories/setIsFromSearch', false)
+            if (category !== 'bodega' && category !== 'cepa' || to.params.sub_category) {
+                this.getCategory()
+            }
+        },
         authenticated() {
             if (this.authenticated) {
                 this.callAuthMethods()
@@ -237,6 +270,31 @@ export default {
         this.$scrollToTop()
     },
     methods: {
+        /**
+         * Detecta una categoría que el menú ya cargó para evitar una segunda petición.
+         *
+         * @param {object} route Ruta de destino.
+         * @param {object} catalog Selecciones y categorías vigentes del store.
+         * @returns {boolean}
+         */
+        vehicle_category_matches(route, catalog) {
+            if (catalog.is_from_search) {
+                return false
+            }
+            const category = route.params.category.toLowerCase()
+            const sub_category = (route.params.sub_category || '').toLowerCase()
+            const special = { marca: catalog.selected_brand, bodega: catalog.selected_bodega, cepa: catalog.selected_cepa }
+            if (Object.prototype.hasOwnProperty.call(special, category)) {
+                return !!special[category] && this.routeString(special[category].name) === sub_category
+            }
+            if (sub_category) {
+                const selected = catalog.selected_sub_category
+                return !!selected && this.routeString(selected.name) === sub_category
+                    && catalog.categories.some(item => this.routeString(item.name) === category
+                        && (item.sub_categories || []).some(child => child.id === selected.id))
+            }
+            return !!catalog.selected_category && this.routeString(catalog.selected_category.name) === category
+        },
         /**
          * Copia la clase de la plantilla activa al <body>.
          *

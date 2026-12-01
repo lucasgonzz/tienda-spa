@@ -3,22 +3,24 @@
 id="articles-list">
 	<div
 	v-if="!loading_articles && !loading_categories">
-		<promociones-vinoteca></promociones-vinoteca>
+		<template v-if="!active_vehicle">
+			<promociones-vinoteca></promociones-vinoteca>
 
-		<featured></featured>
+			<featured></featured>
 
-		<in-offer></in-offer>
+			<in-offer></in-offer>
 
-		<novedades></novedades>
+			<novedades></novedades>
 
-		<!--
-			Las dos secciones nuevas van DEBAJO de Novedades, en este orden y no en otro: es
-			donde las pidió Lucas. La sección "Ofertas" (in-offer, el check `in_offer` del
-			artículo) queda donde estaba, arriba de Novedades: son mecanismos distintos.
-		-->
-		<comprando-mas-pagas-menos></comprando-mas-pagas-menos>
+			<!--
+				Las dos secciones nuevas van DEBAJO de Novedades, en este orden y no en otro: es
+				donde las pidió Lucas. La sección "Ofertas" (in-offer, el check `in_offer` del
+				artículo) queda donde estaba, arriba de Novedades: son mecanismos distintos.
+			-->
+			<comprando-mas-pagas-menos></comprando-mas-pagas-menos>
 
-		<combos></combos>
+			<combos></combos>
+		</template>
 
 		<!--
 			Con un filtro elegido este titulo es el h1 de la pagina (mision seo-tiendas; en la
@@ -51,7 +53,7 @@ id="articles-list">
 		</h1>
 		<p
 		class="title"
-		v-else-if="is_from_search">
+		v-else-if="is_from_search || active_vehicle">
 			Resultados
 		</p>
 		<p
@@ -70,6 +72,7 @@ id="articles-list">
 
 			<infinite-loading 
 			spinner="spiral"
+			:identifier="listing_request"
 			@infinite="infiniteHandler">
 				<div slot="no-more" class="not-results">
 					<span>
@@ -118,6 +121,7 @@ import VueHorizontalList from "vue-horizontal-list"
 import articles_mixin from "@/mixins/articles"
 import VueScreenSize from 'vue-screen-size'
 import { env } from '@/runtime_config'
+import { with_vehicle_filter } from '@/store/vehicle_compatibility'
 export default {
 	name: 'ArticleList',
 	mixins: [articles_mixin, VueScreenSize.VueScreenSizeMixin],
@@ -158,6 +162,18 @@ export default {
 		loading_categories() {
 			return this.$store.state.categories.loading_categories
 		},
+		/* Reinicia el estado de scroll cuando cambia el listado. */
+		listing_request() {
+			return this.$store.state.categories.pedido_del_listado
+		},
+		/* Los carruseles no forman parte de los resultados del vehículo. */
+		active_vehicle() {
+			return this.$store.getters['vehicle_compatibility/active_vehicle']
+		},
+		/* La API puede usar tamaños distintos de página según la configuración de tienda. */
+		vehicle_last_page() {
+			return this.$store.state.categories.vehicle_last_page
+		},
 		page() {
 			return this.$store.state.categories.page
 		},
@@ -180,7 +196,8 @@ export default {
 			return this.$store.state.articles.last_uploads
 		},
 		search_query() {
-			return this.$store.state.categories.search_query
+			const catalog = this.$store.state.categories
+			return catalog.submitted_search_query || catalog.search_query
 		},
 		selected_category() {
 			return this.$store.state.categories.selected_category
@@ -302,6 +319,10 @@ export default {
 			})
 		},
 		removeAutoScrollListeners() {
+			/* Un componente puede destruirse antes de montarse en un navegador. */
+			if (typeof window === 'undefined') {
+				return
+			}
 			this.auto_scroll_events.forEach(event_name => {
 				window.removeEventListener(event_name, this.onUserActivity)
 			})
@@ -321,22 +342,28 @@ export default {
 			console.log(ul.getBoundingClientRect().width)
 			this.scroll++
 		},
+		/**
+		 * Pide una página del listado actual con el mismo vehículo que la primera.
+		 * @param {object} $state Controles del componente de scroll infinito.
+		 */
 		infiniteHandler($state) {
-			if (this.flag_activo(this.online_configuration.scroll_infinito_en_home) || (this.page < 3 || this.is_from_search || this.is_from_categories) && this.articles.length >= 12) {
+			const can_paginate = this.active_vehicle && this.vehicle_last_page !== null
+				? this.page < this.vehicle_last_page
+				: this.flag_activo(this.online_configuration.scroll_infinito_en_home) || (this.page < 3 || this.is_from_search || this.is_from_categories) && this.articles.length >= 12
+			if (can_paginate) {
 				this.$store.commit('categories/incrementPage')
 				let url = 'articles/'
-				if (this.selected_brand) {
-					url += 'from-brand/'+this.selected_brand.id+'/'+this.order_by
-				} else if (this.selected_category) {
-					url += 'from-category/'+this.selected_category.id+'/0/0/0/'+this.order_by
-				} else if (this.selected_sub_category) {
-					url += 'from-category/0/'+this.selected_sub_category.id+'/0/0/'+this.order_by
-				} else if (this.selected_bodega) {
-					url += 'from-category/0/0/'+this.selected_bodega.id+'/0/'+this.order_by
-				} else if (this.selected_cepa) {
-					url += 'from-category/0/0/0/'+this.selected_cepa.id+'/'+this.order_by
-				} else if (this.is_from_search) {
-					url += 'search/'+encodeURIComponent(this.search_query)
+				if (this.is_from_search) {
+					url += 'search/' + encodeURIComponent(this.search_query)
+				} else if (this.selected_brand) {
+					url += 'from-brand/' + this.selected_brand.id + '/' + this.order_by
+				} else if (this.selected_category || this.selected_sub_category || this.selected_bodega || this.selected_cepa) {
+					/* Conserva todas las selecciones que acompañaron al pedido de la primera página. */
+					const category_id = this.selected_category ? this.selected_category.id : 0
+					const sub_category_id = this.selected_sub_category ? this.selected_sub_category.id : 0
+					const bodega_id = this.selected_bodega ? this.selected_bodega.id : 0
+					const cepa_id = this.selected_cepa ? this.selected_cepa.id : 0
+					url += 'from-category/' + category_id + '/' + sub_category_id + '/' + bodega_id + '/' + cepa_id + '/' + this.order_by
 				} else {
 					url += 'featured-last-uploads'
 				}
@@ -347,13 +374,12 @@ export default {
 				   después del login, una búsqueda, otra categoría—, esta página es del viejo y no
 				   se puede pegar al nuevo: en Fenix serían artículos con el precio en null. */
 				let pedido = this.$store.state.categories.pedido_del_listado
-				this.$api.get(url)
+				const page = this.page
+				const vehicle = this.active_vehicle
+				this.$api.get(with_vehicle_filter(url, vehicle))
 				.then(res => {
 					console.log(res)
-					if (pedido !== this.$store.state.categories.pedido_del_listado) {
-						/* Se descarta, y el scroll queda listo para pedir la página del listado
-						   nuevo. */
-						$state.loaded()
+					if (pedido !== this.listing_request || vehicle !== this.active_vehicle) {
 						return
 					}
 					let articles = res.data.articles.data
@@ -367,6 +393,10 @@ export default {
 				})
 				.catch(err => {
 					console.log(err)
+					if (pedido === this.listing_request && vehicle === this.active_vehicle) {
+						this.$store.commit('categories/setPage', page - 1)
+						$state.error()
+					}
 				})
 			} else {
 				$state.complete()

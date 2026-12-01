@@ -17,6 +17,8 @@
 
 		<title-jumbotron></title-jumbotron>
 
+		<vehicle-compatibility v-if="vehicle_enabled"></vehicle-compatibility>
+
 		<!-- Con el diseño de lista, las tarjetas de categorías serían la misma información dos veces. -->
 		<categorias-home
 		v-if="!es_diseno_lista"></categorias-home>
@@ -88,6 +90,7 @@ export default {
 		}
 	},
 	components: {
+		VehicleCompatibility: () => import('@/components/vehicle-compatibility/Index'),
 		AddToCartModal: () => import('@/components/common/add-to-cart-modal/Index'),
 		ContactInfo: () => import('@/components/common/ContactInfo'),
 		SubCategoriesSidebar,
@@ -134,6 +137,14 @@ export default {
 		},
 	},
 	computed: {
+		/* Una tienda que no declara la capacidad conserva la portada anterior. */
+		vehicle_enabled() {
+			return this.$store.getters['vehicle_compatibility/enabled']
+		},
+		/* Un vehículo seleccionado muestra artículos aunque la portada use filas de categorías. */
+		active_vehicle() {
+			return this.$store.getters['vehicle_compatibility/active_vehicle']
+		},
 		/**
 		 * online_configuration.diseno_home == 'lista_categorias'. Cualquier otro valor -- incluido
 		 * undefined, cuando el empresa-api del comercio todavia no tiene la columna -- es el inicio
@@ -167,7 +178,7 @@ export default {
 		mostrar_lista_categorias() {
 			// La ruta manda: entrando directo a /inicio/<categoria> o a una búsqueda, la lista no se
 			// dibuja mientras App.vue resuelve qué filtro elegir.
-			if (!this.es_diseno_lista || !this.es_ruta_de_portada(this.$route) || this.hay_filtro_o_busqueda) {
+			if (this.active_vehicle || !this.es_diseno_lista || !this.es_ruta_de_portada(this.$route) || this.hay_filtro_o_busqueda) {
 				return false
 			}
 			return !!this.$store.state.categories.loading_categories || this.categorias_con_productos.length > 0

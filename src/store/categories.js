@@ -4,6 +4,7 @@ axios.defaults.baseURL = env('VUE_APP_API_URL')
 import last_searchs from '@/store/last_searchs'
 import { trackear, TIPOS_EVENTO } from '@/utils/tracking'
 import { env } from '@/runtime_config'
+import { with_vehicle_filter } from '@/store/vehicle_compatibility'
 export default {
 	namespaced: true,
 	state: {
@@ -38,6 +39,10 @@ export default {
 		per_page: null,
 
 		search_query: '',
+		/* La búsqueda enviada puede diferir del texto que se está editando en el navegador. */
+		submitted_search_query: '',
+		/* El último número de página informado para el vehículo activo. */
+		vehicle_last_page: null,
 		loading_categories: false,
 		loading_sub_categories: false,
 		loading_articles: false,
@@ -199,6 +204,14 @@ export default {
 		setSearchQuery(state, value) {
 			state.search_query = value
 		},
+		/** Guarda el término ya enviado para recargar y paginar esos resultados. */
+		set_submitted_search_query(state, value) {
+			state.submitted_search_query = value
+		},
+		/** Guarda el límite del paginador filtrado cuando la API lo informa. */
+		set_vehicle_last_page(state, value) {
+			state.vehicle_last_page = Number.isInteger(value) ? value : null
+		},
 		setLoadingCategories(state, value) {
 			state.loading_categories = value
 		},
@@ -343,23 +356,49 @@ export default {
 				console.log(err)
 			})
 		},
-		getArticles({ commit, state }) {
+		/**
+		 * Recarga la sección actual cuando se elige o se quita un vehículo.
+		 * @param {object} context Contexto de Vuex.
+		 * @param {object} options Indica si se trata de la portada del catálogo.
+		 * @returns {Promise}
+		 */
+		refresh_for_vehicle({ commit, state, dispatch }, { catalog = false } = {}) {
+			commit('setArticles', [])
+			commit('set_vehicle_last_page', null)
+			if (catalog) {
+				commit('soltar_seleccion_por_cambio_de_identidad')
+				return dispatch('getIndex')
+			}
+			if (state.is_from_search && state.submitted_search_query) {
+				return dispatch('searchArticles', { refresh: true })
+			}
+			if (state.selected_category || state.selected_sub_category || state.selected_bodega || state.selected_cepa || state.selected_brand) {
+				return dispatch('getArticles')
+			}
+			return dispatch('getIndex')
+		},
+		getArticles({ commit, state, rootGetters }) {
+			const vehicle = rootGetters['vehicle_compatibility/active_vehicle']
+			commit('set_vehicle_last_page', null)
 			commit('setPage', 1)
 			commit('setLoadingArticles', true)
 			commit('nuevo_pedido_del_listado')
 			const pedido = state.pedido_del_listado
 			if (state.selected_brand) {
-				return axios.get(
+				return axios.get(with_vehicle_filter(
 					'api/articles/from-brand/'
 					+ state.selected_brand.id + '/' + state.order_by + '/' + env('VUE_APP_COMMERCE_ID')
-					+ '?page=1'
-				)
+					+ '?page=1', vehicle
+				))
 					.then(res => {
 						/* Llegó tarde: otro pedido del listado ya salió después. */
 						if (pedido !== state.pedido_del_listado) {
 							return
 						}
 						commit('setLoadingArticles', false)
+						if (vehicle) {
+							commit('set_vehicle_last_page', res.data.articles.last_page)
+						}
 						let articles = res.data.articles.data
 						commit('setArticles', articles)
 						commit('setOrder')
@@ -391,13 +430,16 @@ export default {
 				cepa_id = state.selected_cepa.id
 			}
 
-			return axios.get('api/articles/from-category/'+category_id+'/'+sub_category_id+'/'+bodega_id+'/'+cepa_id+'/'+state.order_by+'/'+env('VUE_APP_COMMERCE_ID')+'?page=1')
+			return axios.get(with_vehicle_filter('api/articles/from-category/'+category_id+'/'+sub_category_id+'/'+bodega_id+'/'+cepa_id+'/'+state.order_by+'/'+env('VUE_APP_COMMERCE_ID')+'?page=1', vehicle))
 			.then(res => {
 				/* Llegó tarde: otro pedido del listado ya salió después. */
 				if (pedido !== state.pedido_del_listado) {
 					return
 				}
 				commit('setLoadingArticles', false)
+				if (vehicle) {
+					commit('set_vehicle_last_page', res.data.articles.last_page)
+				}
 				let articles = res.data.articles.data 
 				// let articles_ordenados = []
 				
@@ -433,17 +475,24 @@ export default {
 				commit('setLoadingArticles', false)
 			})
 		},
-		getIndex({ commit, state }) {
+		getIndex({ commit, state, rootGetters }) {
+			const vehicle = rootGetters['vehicle_compatibility/active_vehicle']
+			commit('set_vehicle_last_page', null)
 			commit('setPage', 1)
 			commit('setIsFromSearch', false)
 			commit('setSelectedCategory', null)
 			commit('setSelectedSubCategory', null)
+			/* Los filtros especiales de una sección no se arrastran al nuevo listado. */
+			if (vehicle) {
+				commit('setSelectedBodega', null)
+				commit('setSelectedCepa', null)
+			}
 			commit('setLoadingArticles', true)
 			commit('nuevo_pedido_del_listado')
 			commit('nuevo_pedido_de_la_home')
 			const pedido = state.pedido_del_listado
 			const pedido_home = state.pedido_de_la_home
-			return axios.get(`api/articles/featured-last-uploads/${ env('VUE_APP_COMMERCE_ID') }?page=1`)
+			return axios.get(with_vehicle_filter(`api/articles/featured-last-uploads/${ env('VUE_APP_COMMERCE_ID') }?page=1`, vehicle))
 			.then(res => {
 				console.log(res)
 				/* Un getIndex más nuevo (el de después del login) ya salió: esta respuesta no
@@ -454,13 +503,17 @@ export default {
 				/* El listado solo si ningún otro pedido del listado salió después (una búsqueda,
 				   una categoría); los carruseles son solo de getIndex y van igual. */
 				if (pedido === state.pedido_del_listado) {
+					if (vehicle) {
+						commit('set_vehicle_last_page', res.data.articles.last_page)
+					}
 					commit('setLoadingArticles', false)
 					commit('setArticles', res.data.articles.data)
 				}
-				commit('setFeatured', res.data.featured)
-				commit('set_promociones_vinoteca', res.data.promociones_vinoteca)
-				commit('setInOffer', res.data.in_offer)
-				commit('setNovedades', res.data.novedades)
+				/* Con vehículo la API puede devolver sólo el paginador de artículos. */
+				commit('setFeatured', res.data.featured || [])
+				commit('set_promociones_vinoteca', res.data.promociones_vinoteca || [])
+				commit('setInOffer', res.data.in_offer || [])
+				commit('setNovedades', res.data.novedades || [])
 				/* Claves nuevas y opcionales: si no vienen, las mutaciones dejan []. */
 				commit('set_articulos_con_rangos', res.data.articulos_con_rangos)
 				commit('set_combos', res.data.combos)
@@ -473,11 +526,18 @@ export default {
 				commit('setLoadingArticles', false)
 			})
 		},
-		searchArticles({ commit, state }) {
+		searchArticles({ commit, state, rootGetters }, { refresh = false } = {}) {
+			const vehicle = rootGetters['vehicle_compatibility/active_vehicle']
+			commit('set_vehicle_last_page', null)
 			commit('setPage', 1)
 			commit('setIsFromSearch', true)
 			commit('setSelectedCategory', null)
 			commit('setSelectedSubCategory', null)
+			/* Los filtros especiales de una sección no se arrastran al nuevo listado. */
+			if (vehicle) {
+				commit('setSelectedBodega', null)
+				commit('setSelectedCepa', null)
+			}
 			commit('setLoadingArticles', true)
 			// commit('setSelectedCategory', {id: -1, is_results: true})
 			// commit('setSelectedSubCategory', {id: -1, name: 'Resultados'})
@@ -488,10 +548,11 @@ export default {
 			 * con search_term "camperas" y el results_count de "zapatillas". Un dato cruzado
 			 * es peor que no tenerlo, porque nadie lo puede detectar después.
 			 */
-			const termino_buscado = state.search_query
+			const termino_buscado = refresh ? state.submitted_search_query : state.search_query
+			commit('set_submitted_search_query', termino_buscado)
 			commit('nuevo_pedido_del_listado')
 			const pedido = state.pedido_del_listado
-			return axios.get(`/api/articles/search/${encodeURIComponent(termino_buscado)}/${env('VUE_APP_COMMERCE_ID')}`)
+			return axios.get(with_vehicle_filter(`/api/articles/search/${encodeURIComponent(termino_buscado)}/${env('VUE_APP_COMMERCE_ID')}`, vehicle))
 			.then(res => {
 				/* Si llegó tarde (otro pedido del listado ya salió después) no toca ni el loading
 				   ni el listado. La búsqueda igual existió: el servidor ya la registró como última
@@ -502,11 +563,18 @@ export default {
 				}
 				console.log(res)
 				let last_search = res.data.last_search
-				if (last_search) {
+				if (last_search && !refresh) {
 					last_searchs.state.last_searchs.unshift(last_search)
 				}
 				if (vigente) {
+					if (vehicle) {
+						commit('set_vehicle_last_page', res.data.articles.last_page)
+					}
 					commit('setArticles', res.data.articles.data)
+				}
+				/* Cambiar el vehículo refresca los resultados de la misma búsqueda. */
+				if (refresh) {
+					return
 				}
 				/*
 				 * El evento de búsqueda va acá, en la búsqueda COMPLETA, y no en el
