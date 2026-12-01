@@ -27,6 +27,7 @@ import delivery_day from './delivery_day'
 // Direcciones guardadas del comprador (misión formas-envio-direcciones-maps, 19/10/2026).
 import buyer_addresses from './buyer_addresses'
 import { observar_checkout } from './checkout_session'
+import vehicle_compatibility, { observe_vehicle_commerce } from './vehicle_compatibility'
 
 import client_offers from './client_offers'
 
@@ -74,9 +75,11 @@ export default new Vuex.Store({
 		cepas,
 		current_acount,
 		buyer_addresses,
+		vehicle_compatibility,
 	},
 	plugins: [
 		// Logout o cambio de comprador: limpia sus direcciones guardadas y la elegida en el carrito.
 		observar_checkout,
+		observe_vehicle_commerce,
 	],
 })

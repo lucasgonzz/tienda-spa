@@ -53,6 +53,7 @@
 import search from '@/mixins/search'
 import articles from '@/mixins/articles'
 import { env } from '@/runtime_config'
+import { with_vehicle_filter } from '@/store/vehicle_compatibility'
 export default {
 	// Se suma el mixin "articles" para poder llamar toArticle() desde el teclado (Enter),
 	// exactamente el mismo camino que usa el click en Result.vue.
@@ -64,6 +65,8 @@ export default {
 	data() {
 		return {
 			loading: false,
+			/* Invalida sugerencias cuando cambia el texto, el vehículo o se cierra la caja. */
+			request: 0,
 			interval: null,
 			// Contador del debounce de la busqueda: se declara en data() para que sea reactivo
 			// (antes se creaba "al vuelo" dentro de callSearch, sin declarar).
@@ -75,6 +78,10 @@ export default {
 		}
 	},
 	computed: {
+		/* La búsqueda inmediata usa la misma selección que el listado completo. */
+		active_vehicle() {
+			return this.$store.getters['vehicle_compatibility/active_vehicle']
+		},
 		query: {
 			get() {
 				return this.$store.state.categories.search_query
@@ -83,6 +90,20 @@ export default {
 				this.$store.commit('categories/setSearchQuery', value)
 			},
 		},
+	},
+	watch: {
+		/* Si ya se buscaba al cambiar el filtro, renueva las sugerencias visibles. */
+		active_vehicle() {
+			const was_open = this.loading || this.results.length > 0
+			this.clearResults()
+			if (was_open && this.query.length >= 2 && !this.se_busco_con_enter) {
+				this.search()
+			}
+		},
+	},
+	/* Invalida el último pedido cuando se desmonta la navegación. */
+	beforeDestroy() {
+		this.clearResults()
 	},
 	methods: {
 		cancelar() {
@@ -102,20 +123,16 @@ export default {
 				return
 			}
 
-			this.results = []
-			this.indice_activo = -1
+			this.clearResults()
 			this.se_busco_con_enter = false
 
 			this.loading = true
-			if (this.interval) {
-	            window.clearInterval(this.interval)
-				this.interval = null
-			}
 			if (this.query.length >= 2) {
 				this.waiting_time = 1
 				this.interval = window.setInterval(() => {
 					if (this.waiting_time == 0) {
 	                    window.clearInterval(this.interval)
+						this.interval = null
 						this.search()
 					} else {
 						this.waiting_time--
@@ -125,33 +142,48 @@ export default {
 				this.loading = false
 			}
 		},
+		/**
+		 * Pide sugerencias para el texto y el vehículo vigentes.
+		 * @returns {Promise}
+		 */
 		search() {
-			console.log('buscando')
-			this.$api.get('articles/search/'+encodeURIComponent(this.query)+'/'+env('VUE_APP_COMMERCE_ID'))
-			.then(res => {
-				this.loading = false
-				this.results = res.data.articles.data
-				this.indice_activo = -1
-
-				/*
-					* Si el usuario preciona ENTER, igualmente se mandan a buscar los resultados
-					entonces controlo y, si se busco con enter, limpio los resultados
-					para que se esconda el recuadro
-				*/
-				this.esconder_resultados()
-			})
-			.catch(err => {
-				console.log(err)
-				this.loading = false
-				this.$toast.error('Hubo un error al realizar la busqueda')
-			})
+			const request = ++this.request
+			const query = this.query
+			const vehicle = this.active_vehicle
+			const url = 'articles/search/' + encodeURIComponent(query) + '/' + env('VUE_APP_COMMERCE_ID')
+			this.loading = true
+			return this.$api.get(with_vehicle_filter(url, vehicle))
+				.then(res => {
+					if (request !== this.request || query !== this.query || vehicle !== this.active_vehicle) {
+						return
+					}
+					this.loading = false
+					this.results = res.data.articles.data
+					this.indice_activo = -1
+					this.esconder_resultados()
+				})
+				.catch(err => {
+					if (request !== this.request || query !== this.query || vehicle !== this.active_vehicle) {
+						return
+					}
+					console.log(err)
+					this.loading = false
+					this.$toast.error('Hubo un error al realizar la búsqueda')
+				})
 		},
 		esconder_resultados() {
 			if (this.se_busco_con_enter) {
 				this.clearResults()
 			}
 		},
+		/* Cierra la caja y anula el temporizador y las sugerencias en vuelo. */
 		clearResults() {
+			this.request++
+			if (this.interval) {
+				window.clearInterval(this.interval)
+				this.interval = null
+			}
+			this.loading = false
 			this.results = []
 			this.indice_activo = -1
 		},
