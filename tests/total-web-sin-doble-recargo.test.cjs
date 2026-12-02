@@ -160,3 +160,45 @@ test('margen: .checkout-tarjeta define margin-top >= .9rem en _checkout.sass', (
 	assert.ok(margen, '.checkout-tarjeta no define margin-top en rem')
 	assert.ok(parseFloat(margen[1]) >= 0.9, 'margin-top menor a .9rem: ' + margen[1])
 })
+
+/**
+ * Renderiza el orquestador real de tarjeta (Index.vue) con sub-componentes de mentira y devuelve los nombres
+ * de los hijos de primer nivel que arma el layout.
+ * @param {Array} opciones opciones de pago que devolvió el servidor
+ * @returns {string[]} nombres de los componentes hijos renderizados
+ */
+function hijos_de_tarjeta(opciones) {
+	const archivo = path.resolve(raiz, 'src/components/payment/components/payment-method/tarjeta-mercado-pago/Index.vue')
+	const sfc = compiler.parseComponent(fs.readFileSync(archivo, 'utf8'))
+	const componente = local(archivo).default
+	const { render, staticRenderFns } = compiler.compileToFunctions(sfc.template.content)
+	const hijo = nombre => ({ name: nombre, render: h => h('div') })
+	const store = store_checkout()
+	store.state.cart.tarjeta_mp.opciones = opciones
+	const vm = new Vue({
+		store,
+		...componente,
+		render, staticRenderFns,
+		components: { SelectorDeCuotas: hijo('selector-de-cuotas'), FormularioDeTarjeta: hijo('formulario-de-tarjeta') },
+		propsData: { payment_method: { public_key: 'pk' } },
+		created() {},
+	})
+	const raiz_vnode = vm._render()
+	return (raiz_vnode.children || []).filter(v => v.componentOptions).map(v => v.componentOptions.Ctor.options.name)
+}
+
+test('tarjeta con una sola opción (1 pago): no hay selector de cuotas, sólo el formulario', () => {
+	assert.deepEqual(hijos_de_tarjeta([{ cuotas: 1, valor_cuota: 105000, total: 105000 }]), ['formulario-de-tarjeta'])
+})
+
+test('tarjeta con varias opciones: selector de cuotas y formulario, en ese orden', () => {
+	const opciones = [{ cuotas: 1, valor_cuota: 105000, total: 105000 }, { cuotas: 3, valor_cuota: 38000, total: 114000 }]
+	assert.deepEqual(hijos_de_tarjeta(opciones), ['selector-de-cuotas', 'formulario-de-tarjeta'])
+})
+
+test('margen: sin selector (formulario primer hijo) .checkout-tarjeta no reserva margen superior', () => {
+	const sass = fs.readFileSync(path.join(raiz, 'src/sass/_checkout.sass'), 'utf8')
+	const bloque = sass.match(/^\.checkout-tarjeta[ \t]*\r?\n((?:[\t ]+.*\r?\n?|\r?\n)*)/m)
+	assert.ok(bloque, '_checkout.sass no define el bloque .checkout-tarjeta')
+	assert.match(bloque[1], /^\t&:first-child[ \t]*\r?\n\t\tmargin-top:[ \t]*0[ \t]*(\r?\n|$)/m)
+})
