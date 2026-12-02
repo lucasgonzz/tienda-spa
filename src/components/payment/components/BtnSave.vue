@@ -46,6 +46,12 @@
 		</fieldset>
 
 		<p
+		v-if="reintento_pendiente"
+		class="checkout-confirm__hint">
+			Tu pago anterior no tuvo respuesta. Reintentalo con el mismo botón: no se cobra dos veces.
+		</p>
+
+		<p
 		v-if="is_mp"
 		class="checkout-confirm__hint">
 			Te llevamos a Mercado Pago para completar el pago.
@@ -54,7 +60,7 @@
 </template>
 <script>
 import cart from '@/mixins/cart'
-import { obtener_datos, obtener_tipo, recordar_intento, intento_para_reusar, intento_incierto, olvidar_intento, hay_intento_incierto } from '@/utils/brick_de_tarjeta'
+import { obtener_datos, obtener_tipo, recordar_intento, intento_para_reusar, intento_incierto, olvidar_intento, hay_intento_incierto, ambito_de_cobro } from '@/utils/brick_de_tarjeta'
 import { capturar_checkout, checkout_vigente, captura_identificacion_checkout, identificar_invitado_checkout } from '@/store/checkout_session'
 import CheckoutCaptcha from './CheckoutCaptcha.vue'
 import { linea_de_direccion, faltantes_de_direccion, etiqueta_de_campo, codigo_postal_para_cotizar, mismo_codigo_postal } from '@/helpers/direcciones'
@@ -134,6 +140,9 @@ export default {
 		 * @returns {string}
 		 */
 		texto_pagar_con_tarjeta() {
+			if (this.reintento_pendiente) {
+				return 'Reintentar pago anterior'
+			}
 			let opcion = this.opcion_de_tarjeta
 			if (!opcion) {
 				return 'Pagar con tarjeta'
@@ -142,6 +151,15 @@ export default {
 				return 'Pagar ' + this.price(opcion.total)
 			}
 			return 'Pagar ' + opcion.cuotas + ' cuotas de ' + this.price(opcion.valor_cuota)
+		},
+		/**
+		 * Método unificado con un cobro sin respuesta en este mismo checkout, carrito y método.
+		 *
+		 * @returns {boolean}
+		 */
+		reintento_pendiente() {
+			let tarjeta = this.$store.state.cart.tarjeta_mp
+			return !!(this.es_tarjeta_mp && tarjeta.unificada && tarjeta.incierto && hay_intento_incierto(ambito_de_cobro(this.$store.state)))
 		},
 		payment_methods() {
 			return this.$store.state.payment_methods.models
@@ -386,18 +404,15 @@ export default {
 			// corta sin enviar, sin tocar el store y sin avisar.
 			let sesion = capturar_checkout(this.$store.state)
 			let carrito = this.contexto_de_cobro()
+			let ambito = ambito_de_cobro(this.$store.state)
 			let vigente = function() {
 				return !self._isDestroyed && !self._isBeingDestroyed && checkout_vigente(self.$store.state, sesion) && self.contexto_de_cobro() === carrito
 			}
 
 			// Método unificado con un cobro sin respuesta: se reenvía ESE intento (sus cuotas, su monto, su token y su tipo),
 			// aunque el selector haya cambiado. Si es de otro carrito no se cruza: se descarta y este pago es nuevo.
-			let previo = unificada ? intento_incierto() : null
-			if (previo && (!previo.cobro || previo.cobro.contexto !== carrito)) {
-				olvidar_intento()
-				this.$store.commit('cart/set_tarjeta_incierta', false)
-				previo = null
-			}
+			// Un intento de otro ámbito no se toca acá: este pago es nuevo y el registro sólo se reemplaza al enviarlo.
+			let previo = unificada ? intento_incierto(ambito) : null
 			if (previo) {
 				opcion = previo.cobro.opcion
 			}
@@ -405,7 +420,7 @@ export default {
 			// Firma del pago: si el anterior quedó sin respuesta del servidor y es igual, se reusa su token (ver
 			// recordar_intento en brick_de_tarjeta.js). Si cambió el método o las cuotas, es otro pago.
 			let firma = metodo.id + '|' + opcion.cuotas + '|' + opcion.total
-			let anteriores = previo ? previo.datos : intento_para_reusar(firma)
+			let anteriores = previo ? previo.datos : intento_para_reusar(firma, ambito)
 			let cortado = false
 
 			return (anteriores ? Promise.resolve(anteriores) : this.preparar_cobro_de_tarjeta(opcion, vigente))
@@ -420,7 +435,7 @@ export default {
 					return false
 				}
 				// Siempre se vuelve a registrar: así el estado «incierto» se rearma sólo si este envío tampoco tiene respuesta.
-				recordar_intento(firma, datos, { contexto: carrito, opcion: opcion })
+				recordar_intento(firma, datos, { contexto: carrito, ambito: ambito, opcion: opcion })
 				if (unificada) {
 					self.$store.commit('cart/set_tarjeta_incierta', false)
 				}
@@ -462,7 +477,7 @@ export default {
 				}
 				// El selector se congela sólo mientras el cobro unificado siga incierto (y en el mismo checkout).
 				if (unificada && checkout_vigente(self.$store.state, sesion)) {
-					self.$store.commit('cart/set_tarjeta_incierta', hay_intento_incierto())
+					self.$store.commit('cart/set_tarjeta_incierta', hay_intento_incierto(ambito_de_cobro(self.$store.state)))
 				}
 				if (ok === false) {
 					return

@@ -46,7 +46,7 @@
 import SelectorDeCuotas from './SelectorDeCuotas'
 import FormularioDeTarjeta from './FormularioDeTarjeta'
 import { es_bin_completo, tipo_de_tarjeta, cuotas_ofrecidas_por_el_proveedor, TIPO_CREDITO } from '@/utils/deteccion_de_tarjeta'
-import { hay_intento_incierto } from '@/utils/brick_de_tarjeta'
+import { hay_intento_incierto, ambito_de_cobro } from '@/utils/brick_de_tarjeta'
 
 /**
  * Orquestador del pago con tarjeta en la página.
@@ -145,7 +145,7 @@ export default {
 		// este componente: ni al store ni al servidor.
 		this.deteccion = { bin: null, mp: null, secuencia: 0 }
 		this.$store.commit('cart/set_tarjeta_unificada', this.unificada)
-		this.$store.commit('cart/set_tarjeta_incierta', this.unificada && hay_intento_incierto())
+		this.$store.commit('cart/set_tarjeta_incierta', this.unificada && hay_intento_incierto(ambito_de_cobro(this.$store.state)))
 		this.cargar_montos()
 	},
 	beforeDestroy() {
@@ -179,7 +179,7 @@ export default {
 			let estado = this.deteccion
 			let secuencia = ++estado.secuencia
 			// Un cobro de resultado incierto se reintenta tal cual: la elección queda congelada hasta resolverlo.
-			if (!this.unificada || hay_intento_incierto()) {
+			if (!this.unificada || hay_intento_incierto(ambito_de_cobro(this.$store.state))) {
 				return Promise.resolve()
 			}
 			this.$store.commit('cart/set_cuotas_permitidas_de_tarjeta', null)
@@ -189,7 +189,7 @@ export default {
 			let bin = estado.bin
 			let mp = estado.mp
 			let opciones = this.opciones_del_servidor
-			let vigente = () => secuencia === estado.secuencia && !self._isDestroyed && !hay_intento_incierto()
+			let vigente = () => secuencia === estado.secuencia && !self._isDestroyed && !hay_intento_incierto(ambito_de_cobro(self.$store.state))
 			return tipo_de_tarjeta(mp, bin)
 			.then(function(tipo) {
 				if (!vigente() || tipo !== TIPO_CREDITO) {

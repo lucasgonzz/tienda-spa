@@ -972,6 +972,25 @@ test('R2 con un intento incierto el selector queda congelado: cambiar el radio n
 	assert.equal(pagos(ctx)[1].body.tarjeta.payment_type_id, 'credit_card')
 })
 
+test('R3 con un intento incierto el botón dice «Reintentar pago anterior» y avisa, no «Pagar N cuotas»', async t => {
+	const { ctx, boton } = await pago_incierto(t)
+	const visible = texto(boton)
+	assert.match(visible, /Reintentar pago anterior/)
+	assert.match(visible, /no tuvo respuesta/)
+	assert.doesNotMatch(visible, /Pagar 3 cuotas/)
+})
+
+test('R3 el mismo carrito con otra entrega conserva el intento incierto y lo reenvía intacto', async t => {
+	const { ctx, boton } = await pago_incierto(t)
+	ctx.store.state.cart.cart.deliver = 2
+	await esperar()
+	boton.componente.confirmar()
+	await esperar()
+	assert.equal(pagos(ctx).length, 2)
+	assert.deepEqual(pagos(ctx)[1].body, pagos(ctx)[0].body)
+	assert.equal(ctx.brick.llamadas_a_form_data, 1)
+})
+
 test('R2 aunque el store reciba otro monto/cuotas, el reintento incierto manda exactamente el monto y las cuotas del intento', async t => {
 	const { ctx, boton } = await pago_incierto(t)
 	ctx.store.commit('cart/set_cuotas_de_tarjeta', 1)
