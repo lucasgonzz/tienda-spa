@@ -4,7 +4,7 @@
 		layout y registra los sub-componentes.
 
 		Orden: primero se eligen las cuotas (los valores los calculó el servidor) y abajo está el formulario
-		seguro de Mercado Pago. El botón de pagar es el de siempre (BtnSave.vue).
+		seguro de Mercado Pago. Si el servidor sólo devuelve 1 pago no hay nada que elegir: se muestra sólo el formulario. El botón de pagar es el de siempre (BtnSave.vue).
 
 		Sin las opciones del servidor (API vieja o falla) no hay forma de pagar con tarjeta: se avisa y se
 		deja elegir otro medio de pago.
@@ -27,6 +27,7 @@
 
 		<template v-else>
 			<selector-de-cuotas
+			v-if="opciones.length > 1"
 			:opciones="opciones"
 			:elegida="cuotas_elegidas"
 			:bloqueado="bloqueado"
