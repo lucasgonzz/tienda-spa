@@ -265,7 +265,9 @@ function entorno(t, cfg = {}) {
 							brick.llamadas_a_datos_adicionales++
 							if (brick.datos_adicionales_fallan) return Promise.reject(new Error('sin datos adicionales'))
 							const tipo = brick.tipo_final_forzado !== undefined ? brick.tipo_final_forzado : (TIPO_POR_BIN[brick.bin_actual] || null)
-							return Promise.resolve({ bin: brick.bin_actual, lastFourDigits: ULTIMOS_4, cardholderName: TITULAR, paymentTypeId: tipo })
+							const respuesta = { bin: brick.bin_actual, lastFourDigits: ULTIMOS_4, cardholderName: TITULAR, paymentTypeId: tipo }
+							// Un test puede dejar esta respuesta en espera (promesa diferida) para cambiar el checkout en el medio.
+							return brick.espera_datos_adicionales ? brick.espera_datos_adicionales.then(() => respuesta) : Promise.resolve(respuesta)
 						},
 						unmount() { brick.desmontados++ },
 					}
@@ -865,3 +867,160 @@ test('CONTROL sin la marca el pago en cuotas se envía como siempre, sin consult
 	assert.equal(Number(pagos(ctx)[0].body.monto_esperado), 126500)
 	assert.equal(ctx.brick.llamadas_a_datos_adicionales, 0)
 })
+
+// ---------------------------------------------------------------------------------------------------------------
+// Ronda 2: el pago captura checkout y componente antes de tokenizar y corta tras CADA espera; el intento incierto
+// no se reemplaza; la detección no cuenta una tasa vacía como 0.
+// ---------------------------------------------------------------------------------------------------------------
+
+/** El intento recordado vive en el módulo del Brick (fuera del store): cada test lo deja limpio al empezar y al terminar. */
+function limpiar_intento(t) {
+	const brick_de_tarjeta = cargar('@/utils/brick_de_tarjeta')
+	brick_de_tarjeta.olvidar_intento()
+	t.after(() => brick_de_tarjeta.olvidar_intento())
+}
+
+const otro_carrito = () => ({ ...carrito_e1(), id: CART_ID + 1, articles: [{ id: 2, name: 'Artículo B', pivot: { amount: 1, price: 100000 } }] })
+
+/** Cambios que invalidan un pago ya iniciado: sesión, carrito, comprador, método o checkout destruido. */
+const CAMBIOS_DURANTE_EL_PAGO = [
+	['de carrito', ctx => ctx.store.commit('cart/setCart', otro_carrito())],
+	['de método', ctx => ctx.store.commit('cart/setPaymentMethod', TRANSFERENCIA)],
+	['de comprador', ctx => ctx.store.commit('cart/set_selected_buyer', { id: 55, name: 'Otro cliente' })],
+	['de sesión (reinicio del checkout)', ctx => ctx.store.commit('cart/reset_checkout')],
+	['de comprador identificado (otro usuario)', ctx => ctx.store.commit('auth/setUser', { id: 99, email: 'otro@example.test' })],
+]
+
+for (const [cuotas_texto, cuotas] of [['3 cuotas de $42.166,67', 3], [null, 1]]) {
+	for (const [nombre, cambiar] of CAMBIOS_DURANTE_EL_PAGO) {
+		test('R2 un cambio ' + nombre + ' mientras espera getAdditionalData (' + cuotas + ' pago/s) no envía ni avisa nada', async t => {
+			limpiar_intento(t)
+			const { ctx, opcion, boton } = await unificada_lista(t)
+			await escribir_bin(ctx, BIN_CREDITO)
+			if (cuotas_texto) { tocar(opcion, cuotas_texto); await esperar() }
+			const espera = diferido()
+			ctx.brick.espera_datos_adicionales = espera.promise
+			boton.componente.confirmar()
+			await esperar()
+			assert.equal(ctx.brick.llamadas_a_datos_adicionales >= 1, true, 'tiene que estar esperando getAdditionalData')
+			cambiar(ctx)
+			const toasts_antes = ctx.toasts.length
+			espera.resolve()
+			await esperar()
+			assert.equal(pagos(ctx).length, 0, 'no puede haber POST de pago')
+			assert.equal(ctx.posts_a('orders').length, 0)
+			assert.equal(ctx.toasts.length, toasts_antes, 'no tiene que avisar nada del pago cortado: ' + ctx.toasts.join('|'))
+			assert.deepEqual(ctx.pushes, [])
+		})
+	}
+	test('R2 si se destruye el checkout mientras espera getAdditionalData (' + cuotas + ' pago/s) no envía ni avisa nada', async t => {
+		limpiar_intento(t)
+		const { ctx, opcion, boton } = await unificada_lista(t)
+		await escribir_bin(ctx, BIN_CREDITO)
+		if (cuotas_texto) { tocar(opcion, cuotas_texto); await esperar() }
+		const espera = diferido()
+		ctx.brick.espera_datos_adicionales = espera.promise
+		boton.componente.confirmar()
+		await esperar()
+		boton.$destroy()
+		const toasts_antes = ctx.toasts.length
+		espera.resolve()
+		await esperar()
+		assert.equal(pagos(ctx).length, 0)
+		assert.equal(ctx.toasts.length, toasts_antes)
+	})
+}
+
+test('R2 un cambio de carrito durante getFormData (antes de tener el token) tampoco envía nada', async t => {
+	limpiar_intento(t)
+	const { ctx, boton } = await unificada_lista(t)
+	await escribir_bin(ctx, BIN_CREDITO)
+	ctx.brick.al_tokenizar = () => ctx.store.commit('cart/setCart', otro_carrito())
+	boton.componente.confirmar()
+	await esperar()
+	assert.equal(pagos(ctx).length, 0)
+})
+
+/** Deja un pago de 3 cuotas con resultado incierto (el servidor no contestó). */
+async function pago_incierto(t) {
+	limpiar_intento(t)
+	const base = await unificada_lista(t)
+	await escribir_bin(base.ctx, BIN_CREDITO)
+	tocar(base.opcion, '3 cuotas de $42.166,67')
+	await esperar()
+	base.ctx.respuestas.pagar.push(() => ({ status: 0, data: {} }))
+	base.boton.componente.confirmar()
+	await esperar()
+	assert.equal(pagos(base.ctx).length, 1)
+	return base
+}
+
+test('R2 con un intento incierto el selector queda congelado: cambiar el radio no cambia la elección y se reenvía el MISMO intento', async t => {
+	const { ctx, opcion, boton } = await pago_incierto(t)
+	tocar(opcion, '1 pago de $115.000,00')
+	await esperar()
+	assert.equal(ctx.store.state.cart.tarjeta_mp.cuotas, 3, 'el selector tiene que seguir en 3 cuotas')
+	boton.componente.confirmar()
+	await esperar()
+
+	assert.equal(pagos(ctx).length, 2)
+	assert.equal(ctx.brick.llamadas_a_form_data, 1, 'no se tokeniza otra vez')
+	assert.deepEqual(pagos(ctx)[1].body, pagos(ctx)[0].body)
+	assert.equal(pagos(ctx)[1].body.cuotas, 3)
+	assert.equal(Number(pagos(ctx)[1].body.monto_esperado), 126500)
+	assert.equal(pagos(ctx)[1].body.tarjeta.token, 'tok_1')
+	assert.equal(pagos(ctx)[1].body.tarjeta.payment_type_id, 'credit_card')
+})
+
+test('R2 aunque el store reciba otro monto/cuotas, el reintento incierto manda exactamente el monto y las cuotas del intento', async t => {
+	const { ctx, boton } = await pago_incierto(t)
+	ctx.store.commit('cart/set_cuotas_de_tarjeta', 1)
+	ctx.store.commit('cart/set_opciones_de_tarjeta', [{ cuotas: 1, valor_cuota: 99, total: 99 }])
+	boton.componente.confirmar()
+	await esperar()
+	const cuerpo = pagos(ctx)[1].body
+	assert.equal(pagos(ctx).length, 2)
+	assert.equal(cuerpo.cuotas, 3)
+	assert.equal(Number(cuerpo.monto_esperado), 126500)
+	assert.equal(cuerpo.tarjeta.token, 'tok_1')
+	assert.equal(ctx.brick.llamadas_a_form_data, 1)
+})
+
+test('R2 una detección en vuelo que contesta cuando el intento ya quedó incierto no cambia las cuotas', async t => {
+	limpiar_intento(t)
+	const { ctx, boton } = await unificada_lista(t)
+	// El comprador escribe una tarjeta y el proveedor no contesta todavía: se paga en 1 pago.
+	const espera = diferido()
+	ctx.brick.metodos_por_bin = () => espera.promise
+	await escribir_bin(ctx, BIN_CREDITO)
+	ctx.respuestas.pagar.push(() => ({ status: 0, data: {} }))
+	boton.componente.confirmar()
+	await esperar()
+	assert.equal(pagos(ctx).length, 1)
+	espera.resolve({ results: [{ id: 'visa', payment_type_id: 'credit_card' }] })
+	await esperar()
+	assert.equal(ctx.store.state.cart.tarjeta_mp.cuotas_permitidas, null)
+	assert.deepEqual(ctx.store.state.cart.tarjeta_mp.opciones.map(o => o.cuotas), [1])
+})
+
+test('R2 el intento incierto de un carrito no se reenvía a otro carrito: se tokeniza de nuevo con ese carrito', async t => {
+	const { ctx, boton } = await pago_incierto(t)
+	ctx.store.commit('cart/setCart', otro_carrito())
+	await esperar()
+	boton.componente.confirmar()
+	await esperar()
+	assert.ok(pagos(ctx).every(p => p.body.tarjeta.token !== 'tok_1') || pagos(ctx).length === 1, 'el token del carrito anterior no puede viajar con otro carrito')
+	assert.equal(pagos(ctx).filter(p => p.body.tarjeta.token === 'tok_1').length, 1)
+})
+
+for (const [nombre, tasa] of [['null', null], ['vacía', ''], ['booleana false', false], ['sin la clave', undefined]]) {
+	test('R2 una tasa de cuota ' + nombre + ' del proveedor no cuenta como 0: la opción no se ofrece', async t => {
+		limpiar_intento(t)
+		const { ctx, opcion } = await unificada_lista(t)
+		ctx.brick.cuotas_del_proveedor = () => Promise.resolve([{ payment_type_id: 'credit_card', payer_costs: [
+			{ installments: 1, installment_rate: 0 }, { installments: 3, installment_rate: tasa }, { installments: 6, installment_rate: 0 }] }])
+		await escribir_bin(ctx, BIN_CREDITO)
+		assert.doesNotMatch(texto(opcion), /3 cuotas de/)
+		assert.match(texto(opcion), /6 cuotas de/)
+	})
+}
