@@ -48,6 +48,16 @@ export function tipo_de_tarjeta(mp, bin) {
 }
 
 /**
+ * Si la tasa del proveedor es un 0 explícito: null, vacío, booleano o ausente no es «sin interés».
+ *
+ * @param {*} tasa
+ * @returns {boolean}
+ */
+function es_tasa_cero(tasa) {
+	return typeof tasa === 'number' ? tasa === 0 : typeof tasa === 'string' && tasa.trim() !== '' && Number(tasa) === 0
+}
+
+/**
  * Si el proveedor ofrece esa cantidad de cuotas, sin interés para el comprador, para el monto y el BIN.
  *
  * @param {object} mp Instancia del SDK de Mercado Pago.
@@ -69,7 +79,7 @@ function proveedor_ofrece(mp, bin, opcion) {
 			}
 			return (plan.payer_costs || []).some(function(costo) {
 				// El recargo ya lo puso el servidor: una cuota con interés del proveedor se descarta.
-				return Number(costo.installments) === opcion.cuotas && Number(costo.installment_rate) === 0
+				return Number(costo.installments) === opcion.cuotas && es_tasa_cero(costo.installment_rate)
 			})
 		})
 	})

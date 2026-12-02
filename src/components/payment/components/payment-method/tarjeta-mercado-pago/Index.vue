@@ -109,7 +109,7 @@ export default {
 		 * @returns {boolean}
 		 */
 		bloqueado() {
-			return this.$store.state.cart.cuotas_bloqueadas
+			return this.$store.state.cart.cuotas_bloqueadas || (this.unificada && this.$store.state.cart.tarjeta_mp.incierto)
 		},
 		/**
 		 * Monto con el que se inicializa el formulario: el de 1 pago. Es sólo informativo para Mercado Pago; lo que se
@@ -145,6 +145,7 @@ export default {
 		// este componente: ni al store ni al servidor.
 		this.deteccion = { bin: null, mp: null, secuencia: 0 }
 		this.$store.commit('cart/set_tarjeta_unificada', this.unificada)
+		this.$store.commit('cart/set_tarjeta_incierta', this.unificada && hay_intento_incierto())
 		this.cargar_montos()
 	},
 	beforeDestroy() {
@@ -188,7 +189,7 @@ export default {
 			let bin = estado.bin
 			let mp = estado.mp
 			let opciones = this.opciones_del_servidor
-			let vigente = () => secuencia === estado.secuencia && !self._isDestroyed
+			let vigente = () => secuencia === estado.secuencia && !self._isDestroyed && !hay_intento_incierto()
 			return tipo_de_tarjeta(mp, bin)
 			.then(function(tipo) {
 				if (!vigente() || tipo !== TIPO_CREDITO) {

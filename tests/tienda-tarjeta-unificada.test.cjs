@@ -888,7 +888,7 @@ const CAMBIOS_DURANTE_EL_PAGO = [
 	['de método', ctx => ctx.store.commit('cart/setPaymentMethod', TRANSFERENCIA)],
 	['de comprador', ctx => ctx.store.commit('cart/set_selected_buyer', { id: 55, name: 'Otro cliente' })],
 	['de sesión (reinicio del checkout)', ctx => ctx.store.commit('cart/reset_checkout')],
-	['de comprador identificado (otro usuario)', ctx => ctx.store.commit('auth/setUser', { id: 99, email: 'otro@example.test' })],
+	['de comprador identificado (otro usuario)', ctx => { ctx.store.state.auth.user = { id: 99, email: 'otro@example.test' } }]  // la mutación del doble de auth no guarda nada,
 ]
 
 for (const [cuotas_texto, cuotas] of [['3 cuotas de $42.166,67', 3], [null, 1]]) {

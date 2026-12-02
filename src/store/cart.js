@@ -837,7 +837,7 @@ function aplicar_opciones_visibles(tarjeta) {
  * @returns {object}
  */
 function tarjeta_mp_inicial() {
-	return { opciones: [], opciones_servidor: [], unificada: false, cuotas_permitidas: null, cuotas: 1, cargando: false, no_disponible: false }
+	return { opciones: [], opciones_servidor: [], unificada: false, incierto: false, cuotas_permitidas: null, cuotas: 1, cargando: false, no_disponible: false }
 }
 
 export default {
@@ -1094,8 +1094,22 @@ export default {
 		 * @param {Array<number>|null} cuotas_permitidas
 		 */
 		set_cuotas_permitidas_de_tarjeta(state, cuotas_permitidas) {
+			// Con un cobro unificado incierto la elección está congelada: una detección tardía no la cambia.
+			if (state.tarjeta_mp.unificada && state.tarjeta_mp.incierto) {
+				return
+			}
 			state.tarjeta_mp.cuotas_permitidas = Array.isArray(cuotas_permitidas) ? cuotas_permitidas : null
 			aplicar_opciones_visibles(state.tarjeta_mp)
+		},
+		/**
+		 * Marca que el último cobro con el método unificado quedó sin respuesta: se reenvía tal cual y mientras tanto la
+		 * elección de cuotas y las opciones visibles quedan congeladas.
+		 *
+		 * @param {object} state
+		 * @param {boolean} valor
+		 */
+		set_tarjeta_incierta(state, valor) {
+			state.tarjeta_mp.incierto = !!valor
 		},
 		/**
 		 * Cantidad de cuotas elegida para pagar con tarjeta (1 = un pago). Congelada mientras se paga.
@@ -1104,7 +1118,7 @@ export default {
 		 * @param {number} cuotas
 		 */
 		set_cuotas_de_tarjeta(state, cuotas) {
-			if (state.cuotas_bloqueadas) {
+			if (state.cuotas_bloqueadas || (state.tarjeta_mp.unificada && state.tarjeta_mp.incierto)) {
 				return
 			}
 			state.tarjeta_mp.cuotas = cuotas

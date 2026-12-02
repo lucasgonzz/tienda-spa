@@ -97,10 +97,21 @@ let intento = null
  *
  * @param {string} firma Identifica el pago (método, cuotas y monto).
  * @param {object} datos Lo que devolvió obtener_datos().
+ * @param {object} [cobro] Contexto del carrito y opción {cuotas, total} con que se envió: el método unificado reenvía
+ *   exactamente eso mientras el intento siga incierto.
  * @returns {void}
  */
-export function recordar_intento(firma, datos) {
-	intento = { firma: firma, datos: datos, incierto: false }
+export function recordar_intento(firma, datos, cobro) {
+	intento = { firma: firma, datos: datos, incierto: false, cobro: cobro || null }
+}
+
+/**
+ * El intento recordado si quedó incierto (con su `datos` y `cobro`), o null.
+ *
+ * @returns {object|null}
+ */
+export function intento_incierto() {
+	return intento && intento.incierto ? intento : null
 }
 
 /**
