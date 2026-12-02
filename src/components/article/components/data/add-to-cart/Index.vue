@@ -122,6 +122,20 @@ export default {
 		}
 	},
 	methods: {
+		/**
+		 * Precio unitario del pivote local (invitado). Una promoción de vinoteca va con su precio crudo
+		 * (final_price), igual que un combo y que lo que muestra su tarjeta: el recargo web lo suma el total
+		 * del checkout una sola vez. Un artículo ya lleva el recargo (rango de cantidad o articlePriceEfectivo).
+		 *
+		 * @param {number|null} precio_de_rango precio del rango que aplica, o null
+		 * @returns {number|string|null}
+		 */
+		precio_de_pivote_local(precio_de_rango) {
+			if (typeof this.article.is_promocion_vinoteca != 'undefined') {
+				return Number(this.article.final_price)
+			}
+			return precio_de_rango !== null ? precio_de_rango : this.articlePriceEfectivo(this.article, false)
+		},
 		buyNow() {
 			this.saveCart(true)
 		},
@@ -214,7 +228,7 @@ export default {
 					variant_id: this.selected_article_variant ? this.selected_article_variant.id : null,
 				},
 				amount: amount,
-				price: precio_de_rango !== null ? precio_de_rango : this.articlePriceEfectivo(this.article, false),
+				price: this.precio_de_pivote_local(precio_de_rango),
 				notes: this.notes,
 			})
 
@@ -274,7 +288,7 @@ export default {
 						amount,
 						notes: this.notes,
 						variant_id: variante ? variante.id : null,
-						price: precio_de_rango !== null ? precio_de_rango : this.articlePriceEfectivo(this.article, false),
+						price: this.precio_de_pivote_local(precio_de_rango),
 					},
 				}
 				if (this.is_item_in_cart(linea)) return Promise.resolve(false)

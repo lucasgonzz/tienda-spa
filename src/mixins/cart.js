@@ -276,6 +276,7 @@ export default {
 		/**
 		 * Total del carrito con el recargo de precios de la tienda (`online_price_surchage`), o sea el «precio web»
 		 * que el comprador vio en la ficha y que cobra el servidor (OnlinePaymentHelper::getArticlePrice).
+		 * En un carrito local los artículos ya traen el recargo en el pivote y no se vuelve a sumar.
 		 *
 		 * `carts.total` NO lleva ese recargo (se suma recién al cobrar), y por eso el checkout mostraba 100.000 cuando
 		 * se cobraban 105.000. Va sin redondear, igual que el servidor. Sin recargo configurado es igual a `total`.
@@ -290,7 +291,28 @@ export default {
 			if (!isFinite(recargo) || !recargo) {
 				return this.total
 			}
-			return this.total * (1 + recargo / 100)
+			let factor = 1 + recargo / 100
+			let cart = this.$store.state.cart.cart
+			/*
+			 * Carrito con total del servidor (persistido, aunque pierda el id en un reintento): ni artículos,
+			 * promos ni combos traen el recargo, y el servidor lo aplica a todos al cobrar.
+			 */
+			if (cart.total != null && cart.total !== undefined) {
+				return this.total * factor
+			}
+			/*
+			 * Carrito local: el pivote de cada artículo ya trae el recargo (articlePriceEfectivo al agregarlo), así
+			 * que se suma tal cual. Combos y promos se guardan con precio crudo (final_price) y sí lo llevan acá.
+			 */
+			let suma_cruda = 0
+			let sumar_crudo = function(linea) {
+				if (linea.pivot && linea.pivot.price != null && linea.pivot.price !== undefined) {
+					suma_cruda += Number(linea.pivot.price) * Number(linea.pivot.amount)
+				}
+			}
+			;(cart.promociones_vinoteca || []).forEach(sumar_crudo)
+			;(cart.combos || []).forEach(sumar_crudo)
+			return (this.total - suma_cruda) + suma_cruda * factor
 		},
 		total_with_payment_method_discount() {
 			if (this.cart_payment_method && this.cart_payment_method.discount) {

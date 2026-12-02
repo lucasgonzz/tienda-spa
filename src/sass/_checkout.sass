@@ -522,3 +522,11 @@ $checkout-tenue: rgba(0, 0, 0, .55)
 		width: 100%
 		border-radius: 10px
 		padding: .65rem 1rem
+
+// Separa el formulario de tarjeta del selector de cuotas que tiene encima (tarjeta Mercado Pago).
+.checkout-tarjeta
+	margin-top: .9rem
+
+	// Sin selector de cuotas (un solo pago) el formulario es el primer hijo: no hay nada que separar.
+	&:first-child
+		margin-top: 0
