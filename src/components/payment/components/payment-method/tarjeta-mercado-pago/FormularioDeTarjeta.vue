@@ -41,6 +41,8 @@ export default {
 		amount: { type: Number, required: true },
 		// Email del comprador, que el Brick usa como pagador.
 		email: { type: String, default: '' },
+		// Método «Tarjeta» unificado: título visual «Tarjeta» y aviso del BIN para detectar crédito o débito.
+		unificada: { type: Boolean, default: false },
 	},
 	data() {
 		return {
@@ -125,6 +127,16 @@ export default {
 		 */
 		crear_brick(mp) {
 			let self = this
+			let visual = { hidePaymentButton: true }
+			let callbacks_de_deteccion = {}
+			if (this.unificada) {
+				// Un solo formulario para crédito y débito: el título visual es «Tarjeta» y el BIN que avisa el Brick
+				// (sólo vive en el evento, no se guarda) sirve para detectar el tipo.
+				visual.texts = { formTitle: 'Tarjeta' }
+				callbacks_de_deteccion.onBinChange = function(bin) {
+					self.$emit('bin-change', bin, mp)
+				}
+			}
 			return mp.bricks().create('cardPayment', this.id_del_contenedor, {
 				initialization: {
 					amount: this.amount,
@@ -134,9 +146,10 @@ export default {
 					// Las cuotas las elige el comprador en nuestro selector: el Brick no ofrece las suyas.
 					paymentMethods: { maxInstallments: 1, minInstallments: 1 },
 					// El botón de pagar es el del checkout.
-					visual: { hidePaymentButton: true },
+					visual: visual,
 				},
 				callbacks: {
+					...callbacks_de_deteccion,
 					// También si llega pasado el plazo: el formulario funciona y el aviso de error se retira.
 					onReady() {
 						self.cancelar_temporizador()

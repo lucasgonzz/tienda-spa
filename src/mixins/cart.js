@@ -1245,8 +1245,18 @@ export default {
 			}
 			// Textos NUESTROS (los arma tienda-api para el comprador): se muestran tal cual. `pago_previo_no_cubre` no
 			// tiene reintento automático: el comprador lee el mensaje y decide.
-			const codigos_con_mensaje = ['pago_rechazado', 'pago_no_confirmado', 'cuotas_con_interes', 'pago_sin_respuesta', 'pedido_no_creado', 'token_usado', 'pago_previo_no_cubre']
+			const codigos_con_mensaje = ['pago_rechazado', 'pago_no_confirmado', 'cuotas_con_interes', 'cuotas_con_tarjeta_no_credito', 'pago_sin_respuesta', 'pedido_no_creado', 'token_usado', 'pago_previo_no_cubre']
 			if (codigos_con_mensaje.indexOf(datos.codigo) !== -1 && datos.message) {
+				// Las cuotas sólo van con crédito: la elección vuelve a 1 pago para que el comprador revise el importe.
+				if (datos.codigo === 'cuotas_con_tarjeta_no_credito') {
+					this.$store.commit('cart/set_cuotas_permitidas_de_tarjeta', null)
+				}
+				this.$toast.error(escapar_html(datos.message))
+				return true
+			}
+			// Método «Tarjeta» unificado: un rechazo 422 con texto propio y sin código (ni lista de errores de validación)
+			// es del cobro y se le muestra tal cual al comprador. Con el método anterior sigue sin mostrarse.
+			if (this.$store.state.cart.tarjeta_mp.unificada && respuesta.status === 422 && !datos.codigo && !datos.errors && typeof datos.message === 'string' && datos.message) {
 				this.$toast.error(escapar_html(datos.message))
 				return true
 			}

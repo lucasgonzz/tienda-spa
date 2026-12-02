@@ -54,7 +54,7 @@
 </template>
 <script>
 import cart from '@/mixins/cart'
-import { obtener_datos, recordar_intento, intento_para_reusar, olvidar_intento, hay_intento_incierto } from '@/utils/brick_de_tarjeta'
+import { obtener_datos, obtener_tipo, recordar_intento, intento_para_reusar, olvidar_intento, hay_intento_incierto } from '@/utils/brick_de_tarjeta'
 import { capturar_checkout, checkout_vigente, captura_identificacion_checkout, identificar_invitado_checkout } from '@/store/checkout_session'
 import CheckoutCaptcha from './CheckoutCaptcha.vue'
 import { linea_de_direccion, faltantes_de_direccion, etiqueta_de_campo, codigo_postal_para_cotizar, mismo_codigo_postal } from '@/helpers/direcciones'
@@ -323,6 +323,40 @@ export default {
 		 * @returns {Promise}
 		 */
 		/**
+		 * Tokeniza la tarjeta y, con el método «Tarjeta» unificado, verifica el tipo real DESPUÉS de tokenizar:
+		 * con más de 1 cuota tiene que ser crédito y la opción elegida tiene que seguir siendo la misma; si no, no se
+		 * envía nada. Con 1 pago el tipo es sólo una etiqueta y si no se obtiene se cobra igual sin ella.
+		 *
+		 * @param {object} opcion Opción elegida al empezar el pago {cuotas, total}.
+		 * @returns {Promise<object|null>} Datos del Brick (más `tipo_de_tarjeta` si se conoce), o null si se cortó
+		 *   (el comprador ya fue avisado).
+		 */
+		preparar_cobro_de_tarjeta(opcion) {
+			let self = this
+			let unificada = this.$store.state.cart.tarjeta_mp.unificada
+			return obtener_datos()
+			.then(function(datos) {
+				if (!unificada) {
+					return datos
+				}
+				return obtener_tipo().then(function(tipo) {
+					let actual = self.opcion_de_tarjeta
+					let sigue = !!actual && actual.cuotas === opcion.cuotas && actual.total === opcion.total
+					if (opcion.cuotas > 1 && (tipo !== 'credit_card' || !sigue)) {
+						// Vuelve a 1 pago: el comprador revisa el importe y toca Pagar de nuevo.
+						self.$store.commit('cart/set_cuotas_permitidas_de_tarjeta', null)
+						self.$toast.warning(tipo !== 'credit_card' ? 'Las cuotas sólo están disponibles con tarjeta de crédito. Revisá el importe y volvé a pagar.' : 'Las opciones de pago cambiaron. Revisalas y volvé a pagar.')
+						return null
+					}
+					return tipo ? Object.assign({}, datos, { tipo_de_tarjeta: tipo }) : datos
+				})
+			}, function() {
+				// La tarjeta está incompleta o es inválida: el Brick ya marca los campos. No se cobró nada.
+				self.$toast.error('Revisá los datos de la tarjeta y volvé a intentar.')
+				return null
+			})
+		},
+		/**
 		 * Cobra con la tarjeta cargada en el formulario seguro de Mercado Pago y, SOLO si el pago queda aprobado,
 		 * crea el pedido (todo en un único POST /mercado-pago/tarjeta/pagar).
 		 *
@@ -342,8 +376,12 @@ export default {
 			let firma = metodo.id + '|' + opcion.cuotas + '|' + opcion.total
 			let anteriores = intento_para_reusar(firma)
 
-			return (anteriores ? Promise.resolve(anteriores) : obtener_datos())
+			return (anteriores ? Promise.resolve(anteriores) : this.preparar_cobro_de_tarjeta(opcion))
 			.then(function(datos) {
+				// Cortado antes de cobrar (tarjeta inválida, tipo que no admite cuotas o elección cambiada): no se cobró nada.
+				if (!datos) {
+					return false
+				}
 				// Siempre se vuelve a registrar: así el estado «incierto» se rearma sólo si este envío tampoco tiene respuesta.
 				recordar_intento(firma, datos)
 				// Email del pagador: el que trae el Brick o, si no, el del comprador AL MOMENTO de pagar (el
@@ -363,15 +401,15 @@ export default {
 						payer: pagador,
 					},
 				}
+				// Tipo real verificado en el Brick (sólo en el método unificado y si se conoce): es sólo una etiqueta.
+				if (datos.tipo_de_tarjeta) {
+					cobro.tarjeta.payment_type_id = datos.tipo_de_tarjeta
+				}
 				// Identificador de dispositivo que deja el SDK de Mercado Pago (antifraude), si existe.
 				if (typeof window !== 'undefined' && window.MP_DEVICE_SESSION_ID) {
 					cobro.device_id = window.MP_DEVICE_SESSION_ID
 				}
 				return self.makeOrder(false, false, true, false, cobro)
-			}, function() {
-				// La tarjeta está incompleta o es inválida: el Brick ya marca los campos. No se cobró nada.
-				self.$toast.error('Revisá los datos de la tarjeta y volvé a intentar.')
-				return false
 			})
 			.then(function(ok) {
 				self.procesando = false

@@ -45,6 +45,29 @@ export function obtener_datos() {
 }
 
 /**
+ * Pide al Brick sólo el tipo real de la tarjeta cargada (`paymentTypeId`: credit_card, debit_card...), con el
+ * método documentado `getAdditionalData()`. Del resto de lo que entrega (BIN, últimos dígitos, titular) no se toma
+ * nada: no se guarda ni se envía.
+ *
+ * @returns {Promise<string|null>} El tipo, o null si el Brick no lo informa o falla.
+ */
+export function obtener_tipo() {
+	if (!controlador || typeof controlador.getAdditionalData !== 'function') {
+		return Promise.resolve(null)
+	}
+	return Promise.resolve()
+	.then(function() {
+		return controlador.getAdditionalData()
+	})
+	.then(function(datos) {
+		return datos && typeof datos.paymentTypeId === 'string' && datos.paymentTypeId ? datos.paymentTypeId : null
+	})
+	.catch(function() {
+		return null
+	})
+}
+
+/**
  * Desmonta el formulario (saca los iframes) y olvida el controlador. Sin controlador no hace nada.
  *
  * @returns {void}
