@@ -46,6 +46,12 @@
 		</fieldset>
 
 		<p
+		v-if="reintento_pendiente"
+		class="checkout-confirm__hint">
+			Tu pago anterior no tuvo respuesta. Reintentalo con el mismo botón: no se cobra dos veces.
+		</p>
+
+		<p
 		v-if="is_mp"
 		class="checkout-confirm__hint">
 			Te llevamos a Mercado Pago para completar el pago.
@@ -54,7 +60,7 @@
 </template>
 <script>
 import cart from '@/mixins/cart'
-import { obtener_datos, recordar_intento, intento_para_reusar, olvidar_intento, hay_intento_incierto } from '@/utils/brick_de_tarjeta'
+import { obtener_datos, obtener_tipo, recordar_intento, intento_para_reusar, intento_incierto, olvidar_intento, hay_intento_incierto, ambito_de_cobro } from '@/utils/brick_de_tarjeta'
 import { capturar_checkout, checkout_vigente, captura_identificacion_checkout, identificar_invitado_checkout } from '@/store/checkout_session'
 import CheckoutCaptcha from './CheckoutCaptcha.vue'
 import { linea_de_direccion, faltantes_de_direccion, etiqueta_de_campo, codigo_postal_para_cotizar, mismo_codigo_postal } from '@/helpers/direcciones'
@@ -134,6 +140,9 @@ export default {
 		 * @returns {string}
 		 */
 		texto_pagar_con_tarjeta() {
+			if (this.reintento_pendiente) {
+				return 'Reintentar pago anterior'
+			}
 			let opcion = this.opcion_de_tarjeta
 			if (!opcion) {
 				return 'Pagar con tarjeta'
@@ -142,6 +151,15 @@ export default {
 				return 'Pagar ' + this.price(opcion.total)
 			}
 			return 'Pagar ' + opcion.cuotas + ' cuotas de ' + this.price(opcion.valor_cuota)
+		},
+		/**
+		 * Método unificado con un cobro sin respuesta en este mismo checkout, carrito y método.
+		 *
+		 * @returns {boolean}
+		 */
+		reintento_pendiente() {
+			let tarjeta = this.$store.state.cart.tarjeta_mp
+			return !!(this.es_tarjeta_mp && tarjeta.unificada && tarjeta.incierto && hay_intento_incierto(ambito_de_cobro(this.$store.state)))
 		},
 		payment_methods() {
 			return this.$store.state.payment_methods.models
@@ -323,6 +341,49 @@ export default {
 		 * @returns {Promise}
 		 */
 		/**
+		 * Tokeniza la tarjeta y, con el método «Tarjeta» unificado, verifica el tipo real DESPUÉS de tokenizar:
+		 * con más de 1 cuota tiene que ser crédito y la opción elegida tiene que seguir siendo la misma; si no, no se
+		 * envía nada. Con 1 pago el tipo es sólo una etiqueta y si no se obtiene se cobra igual sin ella.
+		 *
+		 * @param {object} opcion Opción elegida al empezar el pago {cuotas, total}.
+		 * @returns {Promise<object|null>} Datos del Brick (más `tipo_de_tarjeta` si se conoce), o null si se cortó
+		 *   (el comprador ya fue avisado).
+		 */
+		preparar_cobro_de_tarjeta(opcion, vigente = () => true) {
+			let self = this
+			let unificada = this.$store.state.cart.tarjeta_mp.unificada
+			return obtener_datos()
+			.then(function(datos) {
+				if (!vigente()) {
+					return null
+				}
+				if (!unificada) {
+					return datos
+				}
+				return obtener_tipo().then(function(tipo) {
+					if (!vigente()) {
+						return null
+					}
+					let actual = self.opcion_de_tarjeta
+					let sigue = !!actual && actual.cuotas === opcion.cuotas && actual.total === opcion.total
+					if (opcion.cuotas > 1 && (tipo !== 'credit_card' || !sigue)) {
+						// Vuelve a 1 pago: el comprador revisa el importe y toca Pagar de nuevo.
+						self.$store.commit('cart/set_cuotas_permitidas_de_tarjeta', null)
+						self.$toast.warning(tipo !== 'credit_card' ? 'Las cuotas sólo están disponibles con tarjeta de crédito. Revisá el importe y volvé a pagar.' : 'Las opciones de pago cambiaron. Revisalas y volvé a pagar.')
+						return null
+					}
+					return tipo ? Object.assign({}, datos, { tipo_de_tarjeta: tipo }) : datos
+				})
+			}, function() {
+				// La tarjeta está incompleta o es inválida: el Brick ya marca los campos. No se cobró nada.
+				if (!vigente()) {
+					return null
+				}
+				self.$toast.error('Revisá los datos de la tarjeta y volvé a intentar.')
+				return null
+			})
+		},
+		/**
 		 * Cobra con la tarjeta cargada en el formulario seguro de Mercado Pago y, SOLO si el pago queda aprobado,
 		 * crea el pedido (todo en un único POST /mercado-pago/tarjeta/pagar).
 		 *
@@ -336,16 +397,48 @@ export default {
 			let self = this
 			let opcion = this.opcion_de_tarjeta
 			let metodo = this.cart_payment_method
+			let unificada = this.$store.state.cart.tarjeta_mp.unificada
+
+			// Todo lo que identifica ESTE pago se captura antes de pedir nada al Brick: la sesión del checkout, el
+			// carrito, el método y este componente. Después de cada espera se vuelve a comparar y, si algo cambió, se
+			// corta sin enviar, sin tocar el store y sin avisar.
+			let sesion = capturar_checkout(this.$store.state)
+			let carrito = this.contexto_de_cobro()
+			let ambito = ambito_de_cobro(this.$store.state)
+			let vigente = function() {
+				return !self._isDestroyed && !self._isBeingDestroyed && checkout_vigente(self.$store.state, sesion) && self.contexto_de_cobro() === carrito
+			}
+
+			// Método unificado con un cobro sin respuesta: se reenvía ESE intento (sus cuotas, su monto, su token y su tipo),
+			// aunque el selector haya cambiado. Si es de otro carrito no se cruza: se descarta y este pago es nuevo.
+			// Un intento de otro ámbito no se toca acá: este pago es nuevo y el registro sólo se reemplaza al enviarlo.
+			let previo = unificada ? intento_incierto(ambito) : null
+			if (previo) {
+				opcion = previo.cobro.opcion
+			}
 
 			// Firma del pago: si el anterior quedó sin respuesta del servidor y es igual, se reusa su token (ver
 			// recordar_intento en brick_de_tarjeta.js). Si cambió el método o las cuotas, es otro pago.
 			let firma = metodo.id + '|' + opcion.cuotas + '|' + opcion.total
-			let anteriores = intento_para_reusar(firma)
+			let anteriores = previo ? previo.datos : intento_para_reusar(firma, ambito)
+			let cortado = false
 
-			return (anteriores ? Promise.resolve(anteriores) : obtener_datos())
+			return (anteriores ? Promise.resolve(anteriores) : this.preparar_cobro_de_tarjeta(opcion, vigente))
 			.then(function(datos) {
+				// Cortado antes de cobrar (tarjeta inválida, tipo que no admite cuotas o elección cambiada): no se cobró nada.
+				if (!datos) {
+					cortado = !vigente()
+					return false
+				}
+				if (!vigente()) {
+					cortado = true
+					return false
+				}
 				// Siempre se vuelve a registrar: así el estado «incierto» se rearma sólo si este envío tampoco tiene respuesta.
-				recordar_intento(firma, datos)
+				recordar_intento(firma, datos, { contexto: carrito, ambito: ambito, opcion: opcion })
+				if (unificada) {
+					self.$store.commit('cart/set_tarjeta_incierta', false)
+				}
 				// Email del pagador: el que trae el Brick o, si no, el del comprador AL MOMENTO de pagar (el
 				// invitado lo completa después de elegir el método).
 				let pagador = Object.assign({}, datos.payer)
@@ -363,29 +456,47 @@ export default {
 						payer: pagador,
 					},
 				}
+				// Tipo real verificado en el Brick (sólo en el método unificado y si se conoce): es sólo una etiqueta.
+				if (datos.tipo_de_tarjeta) {
+					cobro.tarjeta.payment_type_id = datos.tipo_de_tarjeta
+				}
 				// Identificador de dispositivo que deja el SDK de Mercado Pago (antifraude), si existe.
 				if (typeof window !== 'undefined' && window.MP_DEVICE_SESSION_ID) {
 					cobro.device_id = window.MP_DEVICE_SESSION_ID
 				}
 				return self.makeOrder(false, false, true, false, cobro)
-			}, function() {
-				// La tarjeta está incompleta o es inválida: el Brick ya marca los campos. No se cobró nada.
-				self.$toast.error('Revisá los datos de la tarjeta y volvé a intentar.')
-				return false
 			})
 			.then(function(ok) {
 				self.procesando = false
+				if (cortado) {
+					return
+				}
 				// Resuelto (aprobado, rechazado o cortado antes de cobrar): el próximo intento pide token nuevo.
 				if (!hay_intento_incierto()) {
 					olvidar_intento()
 				}
+				// El selector se congela sólo mientras el cobro unificado siga incierto (y en el mismo checkout).
+				if (unificada && checkout_vigente(self.$store.state, sesion)) {
+					self.$store.commit('cart/set_tarjeta_incierta', hay_intento_incierto(ambito_de_cobro(self.$store.state)))
+				}
 				if (ok === false) {
 					return
 				}
-				if (!ok) {
+				if (!ok && vigente()) {
 					self.$toast.error('No pudimos procesar el pago. Probá de nuevo.')
 				}
 			})
+		},
+		/**
+		 * Identifica el contexto de un cobro con tarjeta: método y carrito (id, entrega y líneas). Cambia si el comprador
+		 * toca el carrito o el método mientras el pago espera al Brick.
+		 *
+		 * @returns {string}
+		 */
+		contexto_de_cobro() {
+			let carrito = this.$store.state.cart.cart || {}
+			let lineas = (carrito.articles || []).map(a => [a.id, a.pivot && a.pivot.amount])
+			return JSON.stringify([this.cart_payment_method && this.cart_payment_method.id, carrito.id, carrito.deliver, lineas])
 		},
 		confirmar_pedido(aceptar_consulta_stock) {
 			if (!aceptar_consulta_stock && this.is_mp) {

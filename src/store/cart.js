@@ -812,13 +812,32 @@ export function consumir_token_captcha(state) {
 }
 
 /**
+ * Recalcula las opciones a la vista del cobro con tarjeta a partir de las del servidor. Con el método «Tarjeta»
+ * unificado sólo se ven 1 pago y las cuotas permitidas por la detección; si la cantidad elegida ya no está, vuelve a 1 pago.
+ *
+ * @param {object} tarjeta Estado `tarjeta_mp`.
+ * @returns {void}
+ */
+function aplicar_opciones_visibles(tarjeta) {
+	if (!tarjeta.unificada) {
+		tarjeta.opciones = tarjeta.opciones_servidor
+	} else {
+		let permitidas = tarjeta.cuotas_permitidas || []
+		tarjeta.opciones = tarjeta.opciones_servidor.filter(o => o.cuotas === 1 || permitidas.indexOf(o.cuotas) !== -1)
+	}
+	if (!tarjeta.opciones.some(o => o.cuotas === tarjeta.cuotas)) {
+		tarjeta.cuotas = 1
+	}
+}
+
+/**
  * Estado inicial del cobro con tarjeta (ver `tarjeta_mp` en el estado). Función y no constante para que cada
  * reinicio devuelva un objeto nuevo.
  *
  * @returns {object}
  */
 function tarjeta_mp_inicial() {
-	return { opciones: [], cuotas: 1, cargando: false, no_disponible: false }
+	return { opciones: [], opciones_servidor: [], unificada: false, incierto: false, cuotas_permitidas: null, cuotas: 1, cargando: false, no_disponible: false }
 }
 
 export default {
@@ -875,7 +894,7 @@ export default {
 		 *  - cargando: hay un pedido de montos en vuelo.
 		 *  - no_disponible: la API no tiene el endpoint (tienda-api vieja) o falló: no se puede pagar con tarjeta.
 		 */
-		tarjeta_mp: { opciones: [], cuotas: 1, cargando: false, no_disponible: false },
+		tarjeta_mp: tarjeta_mp_inicial(),
 		delivery_zone: null,
 		/*
 		 * Dirección de entrega elegida en el checkout (misión formas-envio-direcciones-maps,
@@ -1049,11 +1068,48 @@ export default {
 		 * @param {Array} opciones [{cuotas, valor_cuota, total}]
 		 */
 		set_opciones_de_tarjeta(state, opciones) {
-			state.tarjeta_mp.opciones = opciones || []
-			let sigue = state.tarjeta_mp.opciones.filter(o => o.cuotas === state.tarjeta_mp.cuotas).length
-			if (!sigue) {
-				state.tarjeta_mp.cuotas = 1
+			state.tarjeta_mp.opciones_servidor = opciones || []
+			// Montos nuevos del servidor: lo que el proveedor ofrecía era para los montos anteriores. Con el método
+			// unificado se vuelve a 1 pago hasta recalcular, sin mezclar opciones crudas con filtradas.
+			state.tarjeta_mp.cuotas_permitidas = null
+			aplicar_opciones_visibles(state.tarjeta_mp)
+		},
+		/**
+		 * Marca si la tarjeta elegida es el método «Tarjeta» unificado (sólo muestra cuotas la tarjeta de crédito detectada).
+		 *
+		 * @param {object} state
+		 * @param {boolean} valor
+		 */
+		set_tarjeta_unificada(state, valor) {
+			state.tarjeta_mp.unificada = !!valor
+			state.tarjeta_mp.cuotas_permitidas = null
+			aplicar_opciones_visibles(state.tarjeta_mp)
+		},
+		/**
+		 * Cantidades de cuotas (mayores a 1) que ofrece el proveedor para la tarjeta de crédito detectada, o null si no
+		 * hay crédito detectado (vuelve a 1 pago y descarta la elección). Se aplica aunque se esté pagando: el pago
+		 * en curso compara contra la opción que tomó al empezar.
+		 *
+		 * @param {object} state
+		 * @param {Array<number>|null} cuotas_permitidas
+		 */
+		set_cuotas_permitidas_de_tarjeta(state, cuotas_permitidas) {
+			// Con un cobro unificado incierto la elección está congelada: una detección tardía no la cambia.
+			if (state.tarjeta_mp.unificada && state.tarjeta_mp.incierto) {
+				return
 			}
+			state.tarjeta_mp.cuotas_permitidas = Array.isArray(cuotas_permitidas) ? cuotas_permitidas : null
+			aplicar_opciones_visibles(state.tarjeta_mp)
+		},
+		/**
+		 * Marca que el último cobro con el método unificado quedó sin respuesta: se reenvía tal cual y mientras tanto la
+		 * elección de cuotas y las opciones visibles quedan congeladas.
+		 *
+		 * @param {object} state
+		 * @param {boolean} valor
+		 */
+		set_tarjeta_incierta(state, valor) {
+			state.tarjeta_mp.incierto = !!valor
 		},
 		/**
 		 * Cantidad de cuotas elegida para pagar con tarjeta (1 = un pago). Congelada mientras se paga.
@@ -1062,7 +1118,7 @@ export default {
 		 * @param {number} cuotas
 		 */
 		set_cuotas_de_tarjeta(state, cuotas) {
-			if (state.cuotas_bloqueadas) {
+			if (state.cuotas_bloqueadas || (state.tarjeta_mp.unificada && state.tarjeta_mp.incierto)) {
 				return
 			}
 			state.tarjeta_mp.cuotas = cuotas

@@ -8,6 +8,8 @@
  * El controlador del Brick se guarda acá (y no en Vuex ni en `data`) porque es un objeto del SDK, no estado.
  */
 
+import { capturar_checkout } from '@/store/checkout_session'
+
 // Controlador del Brick montado actualmente (o null si no hay formulario en pantalla).
 let controlador = null
 
@@ -45,6 +47,29 @@ export function obtener_datos() {
 }
 
 /**
+ * Pide al Brick sólo el tipo real de la tarjeta cargada (`paymentTypeId`: credit_card, debit_card...), con el
+ * método documentado `getAdditionalData()`. Del resto de lo que entrega (BIN, últimos dígitos, titular) no se toma
+ * nada: no se guarda ni se envía.
+ *
+ * @returns {Promise<string|null>} El tipo, o null si el Brick no lo informa o falla.
+ */
+export function obtener_tipo() {
+	if (!controlador || typeof controlador.getAdditionalData !== 'function') {
+		return Promise.resolve(null)
+	}
+	return Promise.resolve()
+	.then(function() {
+		return controlador.getAdditionalData()
+	})
+	.then(function(datos) {
+		return datos && typeof datos.paymentTypeId === 'string' && datos.paymentTypeId ? datos.paymentTypeId : null
+	})
+	.catch(function() {
+		return null
+	})
+}
+
+/**
  * Desmonta el formulario (saca los iframes) y olvida el controlador. Sin controlador no hace nada.
  *
  * @returns {void}
@@ -74,10 +99,35 @@ let intento = null
  *
  * @param {string} firma Identifica el pago (método, cuotas y monto).
  * @param {object} datos Lo que devolvió obtener_datos().
+ * @param {object} [cobro] Contexto del carrito y opción {cuotas, total} con que se envió: el método unificado reenvía
+ *   exactamente eso mientras el intento siga incierto.
  * @returns {void}
  */
-export function recordar_intento(firma, datos) {
-	intento = { firma: firma, datos: datos, incierto: false }
+export function recordar_intento(firma, datos, cobro) {
+	intento = { firma: firma, datos: datos, incierto: false, cobro: cobro || null }
+}
+
+/**
+ * Ámbito de un borrador de cobro: checkout (sesión y comprador), carrito y método. No incluye cantidades ni entrega:
+ * un intento incierto sigue siendo del mismo pago aunque el comprador cambie la entrega.
+ *
+ * @param {object} state Estado del store.
+ * @returns {string}
+ */
+export function ambito_de_cobro(state) {
+	let carrito = state.cart.cart || {}
+	let metodo = state.cart.payment_method
+	return JSON.stringify([capturar_checkout(state), carrito.id, metodo && metodo.id])
+}
+
+/**
+ * El intento recordado si quedó incierto (con su `datos` y `cobro`) y es del ámbito dado, o null.
+ *
+ * @param {string} ambito Ver ambito_de_cobro.
+ * @returns {object|null}
+ */
+export function intento_incierto(ambito) {
+	return intento && intento.incierto && intento.cobro && intento.cobro.ambito === ambito ? intento : null
 }
 
 /**
@@ -95,10 +145,15 @@ export function marcar_intento_incierto() {
  * Devuelve los datos del intento anterior si quedó incierto y es el MISMO pago (misma firma); si no, null.
  *
  * @param {string} firma
+ * @param {string} [ambito] Ver ambito_de_cobro.
  * @returns {object|null}
  */
-export function intento_para_reusar(firma) {
-	return intento && intento.incierto && intento.firma === firma ? intento.datos : null
+export function intento_para_reusar(firma, ambito) {
+	if (!intento || !intento.incierto || intento.firma !== firma) {
+		return null
+	}
+	// Un token que viene del método unificado sólo se reusa dentro de su ámbito.
+	return intento.cobro && intento.cobro.ambito !== ambito ? null : intento.datos
 }
 
 /**
@@ -111,10 +166,14 @@ export function olvidar_intento() {
 }
 
 /**
- * Si hay un intento recordado y quedó incierto.
+ * Si hay un intento recordado y quedó incierto. Con `ambito`, sólo si es de ese ámbito (unificado).
  *
+ * @param {string} [ambito] Ver ambito_de_cobro.
  * @returns {boolean}
  */
-export function hay_intento_incierto() {
-	return !!(intento && intento.incierto)
+export function hay_intento_incierto(ambito) {
+	if (ambito === undefined) {
+		return !!(intento && intento.incierto)
+	}
+	return !!intento_incierto(ambito)
 }

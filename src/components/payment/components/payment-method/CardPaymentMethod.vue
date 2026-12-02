@@ -20,7 +20,7 @@
 
 			<div class="checkout-option__body">
 				<p class="checkout-option__name">
-					{{ payment_method.name }}
+					{{ nombre_visible }}
 					<span
 					v-if="mostrar_chip_de_marca"
 					class="checkout-option__brand">
@@ -126,6 +126,18 @@ export default {
 		 */
 		es_tarjeta_mp() {
 			return !!(this.payment_method.type && this.payment_method.type.name === 'Tarjeta Mercado Pago')
+		},
+		/**
+		 * Nombre que se muestra. El método «Tarjeta» unificado (la API marca `tarjeta_unificada` en una única fila
+		 * de tipo «Tarjeta Mercado Pago») se llama «Tarjeta» sea cual sea el nombre cargado; el resto, el del comercio.
+		 *
+		 * @returns {string}
+		 */
+		nombre_visible() {
+			if (this.es_tarjeta_mp && this.payment_method.tarjeta_unificada === true) {
+				return 'Tarjeta'
+			}
+			return this.payment_method.name
 		},
 		/**
 		 * El chip de la marca solo si el nombre que le puso el comercio no lo dice ya. El nombre de
