@@ -107,6 +107,14 @@
 				</div>
 			</div>
 
+			<!--
+				En /carrito (no en el resumen compacto del checkout): control + y − de la cantidad de
+				combos, con tope en el stock calculado (`stock_disponible`).
+			-->
+			<cart-amount-stepper
+			v-if="en_carrito && !compacta && $route.name == 'Cart'"
+			:linea="combo"></cart-amount-stepper>
+
 			<template
 			v-if="authenticated || puede_comprar_sin_login">
 
@@ -195,6 +203,7 @@
  * de un artículo) ni por `articles/setArticleToShow`.
  */
 import cart from '@/mixins/cart'
+import CartAmountStepper from '@/components/cart/components/CartAmountStepper'
 import {
 	imagenes_de_tarjeta,
 	tope_de_stock_del_combo,
@@ -205,6 +214,7 @@ import {
 export default {
 	name: 'ComboCard',
 	mixins: [cart],
+	components: { CartAmountStepper },
 	props: {
 		combo: Object,
 		full_width: {

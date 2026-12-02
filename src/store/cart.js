@@ -1773,6 +1773,88 @@ export default {
 			})
 		},
 		/**
+		 * Cambia la cantidad de UNA línea del carrito (botones + y − de /carrito, ticket 190).
+		 *
+		 * Devuelve una Promise:
+		 *  - resuelve `false` sin pedir nada si ya hay un guardado del carrito en vuelo (bloqueo global,
+		 *    `state.saving`): cada respuesta trae el carrito entero y dos PUT cruzados se pisarían;
+		 *  - rechaza si `amount` no es un entero >= 1 (0 nunca es válido: el servidor lo trata como
+		 *    "esperando stock" y la clasificación lo rechaza; para quitar está "Quitar");
+		 *  - resuelve `true` si cambió.
+		 *
+		 * Invitado (sin `cart.id`): cambia la línea local con `update_item_amount`. `price` lo resuelve el
+		 * componente (precio por tramo de cantidad); sin `price` se conserva el del pivote.
+		 *
+		 * Carrito con id: `PUT /api/carts/update-article-amount/{id}` (el mismo que usa "Actualizar" de la
+		 * ficha) y aplica el carrito que devuelve el servidor, que recalcula total y precio por tramo. Los
+		 * errores se propagan SIN tocar el store (nada cambió antes de confirmar: la vuelta atrás es gratis).
+		 * Si el mismo artículo está en otra variante, ese PUT actualizaría las dos (`updateExistingPivot` por
+		 * article_id), así que se manda `PUT /api/carts` con una copia que sólo cambia el renglón elegido.
+		 *
+		 * @param {object} contexto Contexto de Vuex.
+		 * @param {{item: object, amount: number, price: (number|undefined)}} datos Línea, cantidad nueva y precio.
+		 * @returns {Promise<boolean>}
+		 */
+		cambiar_cantidad_linea({ state, commit }, { item, amount, price }) {
+			let cantidad = Number(amount)
+			if (!Number.isInteger(cantidad) || cantidad < 1) {
+				return Promise.reject(new Error('La cantidad tiene que ser un entero mayor o igual a 1'))
+			}
+			if (state.saving) {
+				return Promise.resolve(false)
+			}
+
+			let es_combo = !!item.is_combo
+			let es_promo = !es_combo && !!item.is_promocion_vinoteca
+			let es_articulo = !es_combo && !es_promo
+			let variante = (item.pivot ? item.pivot.variant_id : item.variant_id) || null
+
+			if (!state.cart.id) {
+				commit('update_item_amount', {
+					item: { id: item.id, is_combo: es_combo, is_promocion_vinoteca: es_promo, variant_id: variante },
+					amount: cantidad,
+					price: price,
+				})
+				return Promise.resolve(true)
+			}
+
+			// ¿Hay otro renglón del mismo artículo en otra variante? Entonces no sirve el PUT por artículo.
+			let otra_variante = es_articulo && (state.cart.articles || []).some(linea => {
+				return linea.id == item.id && (((linea.pivot && linea.pivot.variant_id) || null) != variante)
+			})
+
+			commit('setSaving', true)
+			let pedido
+			if (otra_variante) {
+				let copia = JSON.parse(JSON.stringify(state.cart))
+				copia.articles.forEach(linea => {
+					if (linea.id == item.id && (((linea.pivot && linea.pivot.variant_id) || null) == variante)) {
+						linea.amount = cantidad
+						linea.pivot.amount = cantidad
+					}
+				})
+				copia.envio = payload_envio(state)
+				pedido = axios.put('/api/carts', copia)
+			} else {
+				let datos = { id: item.id, amount: cantidad, is_combo: es_combo, is_promocion_vinoteca: es_promo }
+				if (es_articulo) {
+					datos.variant_id = variante
+				}
+				pedido = axios.put('/api/carts/update-article-amount/' + state.cart.id, datos)
+			}
+			return pedido
+			.then(res => {
+				commit('setCart', res.data.cart)
+				if (otra_variante) {
+					descartados_del_guardado(res, true, commit)
+				}
+				return true
+			})
+			.finally(() => {
+				commit('setSaving', false)
+			})
+		},
+		/**
 		 * Guarda el carrito: `POST /api/carts` si todavía no tiene `id`, `PUT` si ya lo tiene, y
 		 * reemplaza el del store con el que devuelve el servidor.
 		 *
