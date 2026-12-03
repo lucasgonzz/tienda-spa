@@ -3,7 +3,7 @@
  *
  * Qué fija (monta el Form.vue real del registro, con el template compilado, sin DOM):
  *  - CA12: el campo #register_password_confirmation sólo existe si la opción
- *    `commerce.online_configuration.confirmar_password_al_registrarse` está activa (1, "1", true);
+ *    `commerce.online_configuration.repetir_contrasena_al_registrarse` está activa (1, "1", true);
  *    con undefined, null, 0, "0" o false no se dibuja.
  *  - CA13: con la opción activa y la confirmación vacía o distinta, avisa con el toast exacto y NO llama al servidor.
  *  - CA14: con la opción activa y coincidencia, envía `password_confirmation` igual a `password`.
@@ -56,7 +56,7 @@ const MSG_DISTINTA = 'Las contraseñas no coinciden. Escribí la misma contrase�
 /** Crea el formulario con la opción dada (`'sin_clave'` = la clave ni existe en la configuración). */
 function formulario(opcion, { responder } = {}) {
 	const configuracion = { pedir_barrio_al_registrarse: 0, logear_cliente_al_registrar: 0 }
-	if (opcion !== 'sin_clave') configuracion.confirmar_password_al_registrarse = opcion
+	if (opcion !== 'sin_clave') configuracion.repetir_contrasena_al_registrarse = opcion
 	const store = new Vuex.Store({ modules: { commerce: { state: { commerce: { id: 1, online_configuration: configuracion } } } } })
 	const vm = new Vue(Object.assign({ store }, componente))
 	vm.$route = { params: { view: 'formulario' } }
