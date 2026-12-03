@@ -183,12 +183,37 @@
 				placeholder="Contraseña"></b-form-input>
 			</div>
 		</div>
-		<!-- <div class="login-form__field">
-			<b-form-input
-			v-model="register_user.confirm_password"
-			type="password"
-			placeholder="Confirma la contraseña"></b-form-input>
-		</div> -->
+		<!--
+			Confirmar contraseña: sólo se dibuja si el comercio prendió la opción
+			"confirmar_password_al_registrarse" (Configuración online → Registro de clientes).
+			Con la opción apagada el formulario queda exactamente como siempre.
+		-->
+		<div
+		v-if="pide_confirmar_password"
+		class="login-form__field">
+			<label
+			class="login-form__label"
+			for="register_password_confirmation">Confirmar contraseña</label>
+			<div class="login-form__input-row">
+				<span
+				class="login-form__input-icon"
+				aria-hidden="true">
+					<svg
+					class="login-form__icon-svg"
+					viewBox="0 0 24 24"
+					xmlns="http://www.w3.org/2000/svg">
+						<path fill="currentColor" d="M18 8h-1V6a5 5 0 10-10 0v2H6a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V10a2 2 0 00-2-2zM9 6a3 3 0 116 0v2H9V6z" />
+					</svg>
+				</span>
+				<b-form-input
+				class="login-form__control"
+				v-model="password_confirmation"
+				type="password"
+				id="register_password_confirmation"
+				autocomplete="new-password"
+				placeholder="Repetí la contraseña"></b-form-input>
+			</div>
+		</div>
 		<!-- <b-form-group>
 			<b-form-checkbox
 			v-model="register_user.terminos_y_condiciones">
@@ -234,6 +259,17 @@ export default {
 		BtnLoader
 	},
 	computed: {
+		/**
+		 * Indica si el comercio pide confirmar la contraseña al registrarse.
+		 * Lee `online_configuration.confirmar_password_al_registrarse` con flag_activo():
+		 * undefined / null / 0 (sistema o base todavía sin la opción) = apagada.
+		 *
+		 * @returns {boolean}
+		 */
+		pide_confirmar_password() {
+			return !!(this.commerce && this.commerce.online_configuration
+				&& this.flag_activo(this.commerce.online_configuration.confirmar_password_al_registrarse))
+		},
 		link() {
 			return env('VUE_APP_APP_URL')+'/terminos-y-condiciones'
 		},
@@ -252,6 +288,9 @@ export default {
 				confirm_password: '',
 				terminos_y_condiciones: false,
 			},
+			// Confirmación de la contraseña: vive FUERA de register_user para que, con la opción
+			// apagada, el payload de /register conserve exactamente las mismas claves de siempre.
+			password_confirmation: '',
 			text_notificacion: '',
 			loading: false
 		}
@@ -260,10 +299,15 @@ export default {
 		register() {
 			if (this.checkForm() && !this.loading) {
 				this.loading = true
-				this.$axios.post('/register', {
+				// Datos a enviar: los de siempre; la confirmación sólo viaja si la opción está activa
+				let payload = {
 					...this.register_user,
 					commerce_id : env('VUE_APP_COMMERCE_ID')
-				})
+				}
+				if (this.pide_confirmar_password) {
+					payload.password_confirmation = this.password_confirmation
+				}
+				this.$axios.post('/register', payload)
 				.then(res => {
 					this.loading = false
 					if (res.status == 201) {
@@ -335,14 +379,18 @@ export default {
 				this.$toast.error('La contraseña no puede quedar vacia')
 				return false
 			}
-			// if (this.register_user.confirm_password == '') {
-			// 	this.$toast.error('Confirme su contraseña')
-			// 	return false
-			// }
-			// if (this.register_user.password != this.register_user.confirm_password) {
-			// 	this.$toast.error('Las contraseñas no coinciden')
-			// 	return false
-			// }
+			// Confirmación de contraseña (sólo con la opción activa): obligatoria e igual a la contraseña.
+			// Si falla no se llama al servidor; el servidor igual la vuelve a controlar.
+			if (this.pide_confirmar_password) {
+				if (this.password_confirmation == '') {
+					this.$toast.error('Repetí la contraseña en «Confirmar contraseña».')
+					return false
+				}
+				if (this.password_confirmation !== this.register_user.password) {
+					this.$toast.error('Las contraseñas no coinciden. Escribí la misma contraseña en los dos campos.')
+					return false
+				}
+			}
 			return true
 		} 
 	}
