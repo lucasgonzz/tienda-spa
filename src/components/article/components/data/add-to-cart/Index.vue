@@ -74,7 +74,7 @@ import articles from '@/mixins/articles'
 import { error_compra } from '@/helpers/compra_desde_tarjeta'
 import { trackear, TIPOS_EVENTO } from '@/utils/tracking'
 import { articulo_fue_descartado, escapar_html } from '@/store/cart'
-import { consultas_de_stock_activas } from '@/helpers/consultas_de_stock'
+import { consultas_de_stock_activas, tiene_marca_consulta_stock } from '@/helpers/consultas_de_stock'
 export default {
 	name: 'AddToCart',
 	mixins: [articles],
@@ -136,8 +136,50 @@ export default {
 			}
 			return precio_de_rango !== null ? precio_de_rango : this.articlePriceEfectivo(this.article, false)
 		},
+		/**
+		 * Línea del carrito que corresponde EXACTAMENTE a lo que muestra la ficha (artículo, combo o
+		 * promoción, y variante seleccionada), o null si no hay. No usa la cantidad del formulario.
+		 *
+		 * `get_item_cart` tolera una línea sin variante frente a cualquier variante elegida; acá no:
+		 * una variante no seleccionada o distinta de la guardada no cuenta como la misma línea.
+		 * Tampoco cuenta una línea marcada para consultar stock: esa no puede ir directo al pago.
+		 *
+		 * @returns {Object|null}
+		 */
+		linea_guardada_para_comprar() {
+			if (!this.article || !this.cart) return null
+			const variante = this.selected_article_variant
+			const identidad = {
+				id: this.article.id,
+				is_combo: this.article.is_combo,
+				is_promocion_vinoteca: this.article.is_promocion_vinoteca,
+				variant_id: variante ? variante.id : null,
+			}
+			const guardada = this.get_item_cart(identidad)
+			if (!guardada) return null
+			const es_pivote_de_articulo = !identidad.is_combo && !identidad.is_promocion_vinoteca
+			const variante_guardada = guardada.pivot && guardada.pivot.variant_id ? guardada.pivot.variant_id : null
+			if (es_pivote_de_articulo && variante_guardada != identidad.variant_id) return null
+			if (tiene_marca_consulta_stock(guardada)) return null
+			return guardada
+		},
+		/**
+		 * "Comprar ahora": si la línea ya está guardada en el carrito sigue al pago sin guardar ni mutar
+		 * nada; si no, usa el alta validada de siempre (`saveCart(true)`).
+		 */
 		buyNow() {
-			this.saveCart(true)
+			if (this.saving || this.$store.state.cart.saving) return Promise.resolve(false)
+			if (!this.authenticated && !this.puede_comprar_sin_login) return Promise.resolve(false)
+			if (this.article && this.flag_activo(this.article.precio_pausado)) {
+				this.$toast.warning('Este artículo no está disponible para agregar al carrito')
+				return Promise.resolve(false)
+			}
+			if (this.linea_guardada_para_comprar()) {
+				this.$bvModal.hide('add-to-cart-modal')
+				this.$router.push({name: 'Payment'})
+				return Promise.resolve(true)
+			}
+			return this.saveCart(true)
 		},
 		agregar_al_carrito() {
 			// Si el precio está pausado, no se permite agregar al carrito.

@@ -197,3 +197,64 @@ test('controles de variantes reales eligen la combinación explícita y conserva
   control.$destroy()
  }
 })
+/*
+ * Comprar ahora con la línea ya guardada en el carrito (misión comprar-ahora-carrito).
+ * Arma el caso con un router real de prueba (vue-router) y vigila toda mutación/acción de carrito.
+ */
+function caso_comprar_ahora({ auth, variantes = [], linea }) {
+ const VueRouter = require('vue-router')
+ Vue.use(VueRouter)
+ const c = caso({ auth, variantes })
+ const router = new VueRouter({ mode: 'abstract', routes: [{ path: '/', name: 'Home' }, { path: '/confirmar-compra', name: 'Payment' }] })
+ router.push('/').catch(() => {})
+ const vm = new Vue({ ...c.opts, router, extends: Add })
+ vm.$toast = { error() {}, warning() {}, success() {} }
+ vm.$bvModal = { hide() {} }
+ c.store.commit('cart/addItem', linea)
+ const movimientos = []
+ c.store.subscribe(m => movimientos.push(m.type))
+ c.store.subscribeAction(a => movimientos.push(a.type))
+ return { ...c, vm, router, movimientos }
+}
+for (const auth of [false, true]) test('comprar ahora con la línea ya guardada abre el pago sin tocar el carrito (' + (auth ? 'logueado' : 'invitado') + ')', async t => {
+  const linea = { id: 1, amount: 3, notes: 'sin salsa', pivot: { amount: 3, price: 100, notes: 'sin salsa', variant_id: null } }
+  const c = caso_comprar_ahora({ auth, linea })
+  let requests = 0
+  adapter(t, () => { requests++; return { cart: { id: 44, articles: [linea] } } })
+  // Recarga de la ficha: la cantidad del formulario queda vacía.
+  c.store.commit('articles/setAmount', '')
+  const antes = JSON.stringify(c.store.state.cart.cart)
+  c.vm.buyNow()
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+  const etiqueta = auth ? 'logueado' : 'invitado'
+  assert.equal(c.router.currentRoute.name, 'Payment', etiqueta + ': debe navegar al pago')
+  assert.equal(c.router.currentRoute.path, '/confirmar-compra', etiqueta)
+  assert.equal(c.store.state.cart.cart.articles.length, 1, etiqueta)
+  assert.equal(JSON.stringify(c.store.state.cart.cart), antes, etiqueta + ': conserva cantidad, precio y notas')
+  assert.deepEqual(c.movimientos.filter(m => /^cart\/(addItem|save|setCart|removeArticle|update_item_amount)/.test(m)), [], etiqueta + ': sin nuevas mutaciones ni guardados')
+  assert.equal(requests, 0, etiqueta + ': sin requests')
+  assert.equal(c.vm.saving, false, etiqueta)
+})
+test('comprar ahora con otra variante seleccionada sigue agregándola con la validación actual', async t => {
+ const variantes = [{ id: 2, stock: 5 }, { id: 3, stock: 5 }]
+ for (const auth of [false, true]) {
+  const linea = { id: 1, variant_id: 3, key: '1-3', pivot: { amount: 1, price: 100, variant_id: 3 } }
+  const c = caso_comprar_ahora({ auth, variantes, linea })
+  adapter(t, payload => ({ cart: { ...payload.cart, id: 44 } }))
+  c.store.commit('articles/setSelectedArticleVariant', variantes[0])
+  c.vm.buyNow()
+  await new Promise(resolve => setImmediate(resolve))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(c.store.state.cart.cart.articles.map(a => a.pivot.variant_id), [3, 2], String(auth))
+  assert.equal(c.router.currentRoute.name, 'Payment', String(auth))
+  assert.ok(c.movimientos.includes('cart/addItem'), 'usa el alta común')
+ }
+ // Sin variante elegida la validación actual sigue cortando: no agrega ni navega.
+ const c = caso_comprar_ahora({ auth: false, variantes, linea: { id: 1, variant_id: 3, key: '1-3', pivot: { amount: 1, price: 100, variant_id: 3 } } })
+ c.store.commit('articles/setAmount', '')
+ c.vm.buyNow()
+ await new Promise(resolve => setImmediate(resolve))
+ assert.equal(c.store.state.cart.cart.articles.length, 1)
+ assert.equal(c.router.currentRoute.name, 'Home')
+})
