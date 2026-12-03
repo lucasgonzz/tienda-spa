@@ -185,11 +185,11 @@
 		</div>
 		<!--
 			Confirmar contraseña: sólo se dibuja si el comercio prendió la opción
-			"confirmar_password_al_registrarse" (Configuración online → Registro de clientes).
+			"repetir_contrasena_al_registrarse" (Configuración online → Registro de clientes).
 			Con la opción apagada el formulario queda exactamente como siempre.
 		-->
 		<div
-		v-if="pide_confirmar_password"
+		v-if="pide_repetir_contrasena"
 		class="login-form__field">
 			<label
 			class="login-form__label"
@@ -261,14 +261,14 @@ export default {
 	computed: {
 		/**
 		 * Indica si el comercio pide confirmar la contraseña al registrarse.
-		 * Lee `online_configuration.confirmar_password_al_registrarse` con flag_activo():
+		 * Lee `online_configuration.repetir_contrasena_al_registrarse` con flag_activo():
 		 * undefined / null / 0 (sistema o base todavía sin la opción) = apagada.
 		 *
 		 * @returns {boolean}
 		 */
-		pide_confirmar_password() {
+		pide_repetir_contrasena() {
 			return !!(this.commerce && this.commerce.online_configuration
-				&& this.flag_activo(this.commerce.online_configuration.confirmar_password_al_registrarse))
+				&& this.flag_activo(this.commerce.online_configuration.repetir_contrasena_al_registrarse))
 		},
 		link() {
 			return env('VUE_APP_APP_URL')+'/terminos-y-condiciones'
@@ -304,7 +304,7 @@ export default {
 					...this.register_user,
 					commerce_id : env('VUE_APP_COMMERCE_ID')
 				}
-				if (this.pide_confirmar_password) {
+				if (this.pide_repetir_contrasena) {
 					payload.password_confirmation = this.password_confirmation
 				}
 				this.$axios.post('/register', payload)
@@ -381,7 +381,7 @@ export default {
 			}
 			// Confirmación de contraseña (sólo con la opción activa): obligatoria e igual a la contraseña.
 			// Si falla no se llama al servidor; el servidor igual la vuelve a controlar.
-			if (this.pide_confirmar_password) {
+			if (this.pide_repetir_contrasena) {
 				if (this.password_confirmation == '') {
 					this.$toast.error('Repetí la contraseña en «Confirmar contraseña».')
 					return false
