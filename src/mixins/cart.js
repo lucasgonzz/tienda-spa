@@ -1186,6 +1186,12 @@ export default {
 				if (self.manejar_error_de_envio(err)) {
 					return false
 				}
+				// El carrito que se iba a enviar ya no existe en el servidor (lo reemplazó otro guardado, lo borró
+				// otra pestaña): mensaje claro, se recarga el carrito y no se muestra "Gracias". Ticket #179.
+				const carrito_atendido = self.manejar_carrito_inexistente(err)
+				if (carrito_atendido) {
+					return carrito_atendido.then(() => false)
+				}
 				return null
 			})
 			.finally(function() { pedidos_en_curso.delete(estado_pedido) })
@@ -1213,6 +1219,55 @@ export default {
 				texto += ' Se cobró: ' + detalle.join(', ') + '.'
 			}
 			return texto
+		},
+		/**
+		 * Atiende el error de un carrito que YA NO EXISTE en el servidor (ticket #179, Golonorte): el carrito se
+		 * reemplazó por otro guardado o se borró desde otra pestaña. Antes el POST /orders respondía 200 vacío y el
+		 * comprador veía "Gracias" sin pedido; ahora tienda-api responde 422 `codigo: 'carrito'`, y el PUT del
+		 * guardado de un carrito borrado responde 404.
+		 *
+		 *   - 422 `carrito` del POST /orders: se muestra el `message` del servidor (es texto NUESTRO, escapado
+		 *     porque el toast lo dibuja con v-html) o el de siempre si no vino.
+		 *   - 404 del PUT /api/carts: el `message` de un 404 de Laravel es técnico ("No query results…"), así que
+		 *     sólo se usa si el servidor lo marcó con `codigo: 'carrito'`; si no, el texto de siempre.
+		 *
+		 * Después recarga el último carrito abierto del servidor (`cart/getLastCart`). Si el servidor no tiene
+		 * ninguno, el carrito en pantalla seguiría apuntando a un id muerto y el próximo envío chocaría de nuevo:
+		 * se lo separa (conserva las líneas, suelta el id) para que el siguiente guardado cree uno nuevo y el
+		 * comprador pueda revisar y reenviar.
+		 *
+		 * @param {object} err Error de axios.
+		 * @returns {Promise|null} Una promesa que se resuelve cuando terminó de recargar (ya se avisó al comprador),
+		 *                         o null si el error no era de un carrito inexistente.
+		 */
+		manejar_carrito_inexistente(err) {
+			const respuesta = err && err.response
+			if (!respuesta) {
+				return null
+			}
+			const datos = respuesta.data && typeof respuesta.data === 'object' ? respuesta.data : {}
+			const config = err.config || respuesta.config || {}
+			const es_pedido_sin_carrito = respuesta.status === 422 && datos.codigo === 'carrito'
+			const es_guardado_sin_carrito = respuesta.status === 404
+				&& String(config.method || '').toLowerCase() === 'put'
+				&& String(config.url || '').indexOf('/api/carts') !== -1
+			if (!es_pedido_sin_carrito && !es_guardado_sin_carrito) {
+				return null
+			}
+			const mensaje_de_siempre = 'No encontramos tu carrito. Revisalo y volvé a enviar el pedido.'
+			const usar_mensaje_del_servidor = datos.message && (es_pedido_sin_carrito || datos.codigo === 'carrito')
+			this.$toast.error(usar_mensaje_del_servidor ? escapar_html(datos.message) : mensaje_de_siempre)
+			// Id del carrito que el servidor dice que no existe, para no dejarlo colgado en pantalla.
+			const id_inexistente = this.$store.state.cart.cart ? this.$store.state.cart.cart.id : null
+			const self = this
+			return Promise.resolve(this.$store.dispatch('cart/getLastCart'))
+			.catch(() => {})
+			.then(function() {
+				const actual = self.$store.state.cart.cart
+				if (id_inexistente && actual && actual.id === id_inexistente) {
+					self.$store.commit('cart/separar_carrito_del_pago')
+				}
+			})
 		},
 		/**
 		 * Atiende los errores del cobro con tarjeta (POST /mercado-pago/tarjeta/pagar). Ninguno crea pedido.
