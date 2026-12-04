@@ -16,7 +16,16 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const { test } = require('node:test')
+const { test, after } = require('node:test')
+// El POST de /api/carts lleva `commerce_id: env('VUE_APP_COMMERCE_ID')`: sin esta variable (los tests node no
+// tienen .env) la clave queda undefined y JSON.stringify la descarta. Se define ANTES de cargar el store y se
+// restaura el valor original al terminar el archivo.
+const commerce_id_original = process.env.VUE_APP_COMMERCE_ID
+process.env.VUE_APP_COMMERCE_ID = '1'
+after(() => {
+	if (commerce_id_original === undefined) delete process.env.VUE_APP_COMMERCE_ID
+	else process.env.VUE_APP_COMMERCE_ID = commerce_id_original
+})
 const babel = require('@babel/core')
 const Vue = require('vue')
 const Vuex = require('vuex')
