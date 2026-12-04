@@ -445,6 +445,18 @@ export function avisar_articulos_no_disponibles(articulos, antes_de_confirmar, c
 let ultimo_aviso_de_descartes = { firma: '', hasta: 0 }
 
 /**
+ * Guardados de carrito SIN id que están en vuelo (POST /api/carts), uno por store (por `state`, igual
+ * que `pedidos_en_curso` de mixins/cart.js: dos stores de prueba no se pisan).
+ *
+ * 🔴 Existe por el ticket #179 (Golonorte): `PaymentMethod.vue` despacha `cart/save` y enseguida
+ * `makeOrder()`, que vuelve a despachar `cart/save`. Con el carrito sin id (recién reiniciado por el
+ * checkout del vendedor) salían DOS POST y quedaban dos carritos con el mismo contenido. Un `save()` sin
+ * id que llega mientras hay un POST en vuelo espera a que termine y recién ahí sale: ya con el id que
+ * dejó el POST, o sea como PUT. Los PUT nunca esperan, como siempre.
+ */
+const guardados_sin_id_en_vuelo = new WeakMap()
+
+/**
  * Lee los descartes de la respuesta de un guardado del carrito (`POST/PUT /api/carts`) y,
  * si corresponde, avisa. Va DESPUÉS del `setCart` de la respuesta: el aviso tiene que salir
  * con el carrito ya corregido en pantalla, no con las líneas que dice que sacó.
@@ -912,6 +924,15 @@ export default {
 		direccion_sin_confirmar: false,
 		loading_last_cart: false,
 		saving: false,
+		/*
+		 * Id del carrito del servidor que el checkout dejó atrás al reiniciarse conservando las líneas
+		 * (`reset_checkout` con `conservar_lineas`: el vendedor elige cliente, el invitado inicia sesión).
+		 * El reinicio suelta `cart.id` a propósito (separa pago y dirección de cada identidad), así que el
+		 * próximo guardado es un POST: sin esta marca el carrito viejo quedaba abierto con las mismas líneas
+		 * y `lastCart` lo devolvía al reabrir la tienda (ticket #179). El POST lo manda como
+		 * `reemplaza_cart_id` y el SERVIDOR decide si puede borrarlo. null = nada que reemplazar.
+		 */
+		carrito_a_reemplazar_id: null,
 
 		added_item: null,
 		/** Visibilidad del popup flotante al agregar un ítem al carrito */
@@ -928,6 +949,23 @@ export default {
 				promociones_vinoteca: state.cart.promociones_vinoteca,
 				combos: state.cart.combos,
 			} : {}
+			/*
+			 * Marca del carrito que este reinicio deja sin id (ver `carrito_a_reemplazar_id`):
+			 *  - con `conservar_lineas` y un carrito guardado sin pedido, se recuerda su id;
+			 *  - con `conservar_lineas` y el carrito ya sin id (reinicios seguidos, o nunca guardado)
+			 *    se conserva la marca que hubiera: el carrito viejo sigue abierto en el servidor;
+			 *  - con `conservar_lineas` y un carrito ya enviado (`order_id`), no hay nada que reemplazar;
+			 *  - sin `conservar_lineas` (cierre del pedido, cambio de comercio) el checkout empieza de cero.
+			 */
+			let carrito_pendiente = null
+			if (opciones.conservar_lineas && state.cart) {
+				if (state.cart.id) {
+					carrito_pendiente = state.cart.order_id ? null : state.cart.id
+				} else {
+					carrito_pendiente = state.carrito_a_reemplazar_id || null
+				}
+			}
+			state.carrito_a_reemplazar_id = carrito_pendiente
 			limpiar_token_captcha({ cart: state })
 			state.captcha_revision++
 			state.checkout_generation++
@@ -1044,6 +1082,9 @@ export default {
 			delete carrito.order_id
 			delete carrito.preferencia_online_emitida
 			state.cart = carrito
+			// Separación deliberada: el carrito viejo conserva su pago y NO se reemplaza (el servidor tampoco
+			// lo borraría: tiene `payment_id`).
+			state.carrito_a_reemplazar_id = null
 		},
 		/**
 		 * Elige entre "Contado" y una cantidad de cuotas en el selector de Mercado Pago.
@@ -1637,6 +1678,9 @@ export default {
 			})
 		},
 		setCart(state, cart = null) {
+			// El store pasa a reflejar un carrito del servidor (o uno en blanco): ya no hay "carrito anterior"
+			// pendiente de reemplazo. Ver `carrito_a_reemplazar_id`.
+			state.carrito_a_reemplazar_id = null
 			if (cart) {
 				/*
 				 * 🔴 Una API que todavía no conoce los combos —o un cliente al que todavía no
@@ -1926,15 +1970,29 @@ export default {
 		 * guarda dos veces casi juntas): ver `descartados_del_guardado`. El valor que resuelve no
 		 * se deduplica nunca: cada guardado devuelve los descartes de SU respuesta.
 		 *
-		 * Cada llamada sale por su lado, igual que antes de esta misión: no espera a otro
-		 * guardado en vuelo. (Que el login con carrito de invitado pueda crear dos carritos si el
-		 * segundo guardado sale antes de que vuelva el primero es anterior a esto y no se toca.)
+		 * Los guardados CON id (PUT) salen cada uno por su lado, como siempre. Un guardado SIN id que
+		 * llega con un POST de este store en vuelo espera a que termine y sale como PUT (ticket #179:
+		 * antes dos guardados seguidos creaban dos carritos con el mismo contenido).
+		 * Si hay `carrito_a_reemplazar_id`, el POST lo manda como `reemplaza_cart_id`.
 		 *
 		 * @param {object} context
 		 * @param {object|undefined} opciones { avisar_no_disponibles?: boolean }
 		 * @returns {Promise<Array>}
 		 */
-		save({ state, commit, rootState }, opciones) {
+		save({ state, commit, dispatch, rootState }, opciones) {
+			/*
+			 * 🔴 Serialización de los guardados SIN id (ticket #179): si ya hay un POST de este store en vuelo,
+			 * este guardado espera a que termine (salga bien o mal) y recién ahí se despacha de nuevo. Si el POST
+			 * salió bien, el carrito ya tiene id y este sale como PUT (no crea otro carrito); si falló, no hay
+			 * id y sale como POST, que es lo que hubiera pasado sin la espera. Nunca queda una promesa colgada:
+			 * el que espera se resuelve o rechaza con el resultado de SU propio guardado.
+			 */
+			if (!state.cart.id && guardados_sin_id_en_vuelo.has(state)) {
+				let guardar_de_nuevo = function() {
+					return dispatch('save', opciones)
+				}
+				return guardados_sin_id_en_vuelo.get(state).then(guardar_de_nuevo, guardar_de_nuevo)
+			}
 			let avisar = !(opciones && opciones.avisar_no_disponibles === false)
 			if (state.payment_method) {
 				state.cart.payment_method_id = state.payment_method.id
@@ -1990,10 +2048,19 @@ export default {
 			console.log(state.cart)
 			if (!state.cart.id) {
 				commit('setSaving', true)
-				return axios.post('/api/carts', {
+				let cuerpo = {
 					cart	    : state.cart,
 					commerce_id : env('VUE_APP_COMMERCE_ID') 
-				})
+				}
+				/*
+				 * Carrito que este POST reemplaza (ver `carrito_a_reemplazar_id`). La clave SOLO viaja si hay
+				 * uno pendiente: sin él el cuerpo es idéntico al de siempre, y una tienda-api vieja la ignora.
+				 * El servidor lo borra únicamente si es del mismo comprador, no se envió y no tiene pago.
+				 */
+				if (state.carrito_a_reemplazar_id) {
+					cuerpo.reemplaza_cart_id = state.carrito_a_reemplazar_id
+				}
+				let guardado = axios.post('/api/carts', cuerpo)
 				.then(res => {
 					commit('setSaving', false)
 					console.log('Carrito creado')
@@ -2005,6 +2072,17 @@ export default {
 					console.log(err)
 					throw err
 				})
+				// Se registra para que otro guardado sin id espere a este (ver arriba) y se libera al terminar,
+				// con éxito o error. Se registra ANTES de devolverlo, así la liberación corre antes que cualquier
+				// espera de un llamador.
+				guardados_sin_id_en_vuelo.set(state, guardado)
+				let liberar = function() {
+					if (guardados_sin_id_en_vuelo.get(state) === guardado) {
+						guardados_sin_id_en_vuelo.delete(state)
+					}
+				}
+				guardado.then(liberar, liberar)
+				return guardado
 			} else {
 				commit('setSaving', true)
 				return axios.put('/api/carts', state.cart)
