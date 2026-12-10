@@ -363,6 +363,11 @@ export default {
 			this.restauracion_carrito_pendiente = !this.$store.state.cart.cart.id
 			this.$store.dispatch('articles/getSimilars')
 			/*
+			 * Equivalencias y «Sirve para» (autopartes). Independiente de lo demás: sin la capacidad
+			 * no pide nada y ante un error deja el estado vacío, así que el bloque no se dibuja.
+			 */
+			this.$store.dispatch('article_autoparts/fetch')
+			/*
 			 * Las dos secciones de recomendacion. Van acá y no en created() por lo mismo que el
 			 * resto: setArticleProps() es el EMBUDO ÚNICO de los dos caminos de carga, y esta
 			 * vista se REUSA al ir de un artículo a otro.

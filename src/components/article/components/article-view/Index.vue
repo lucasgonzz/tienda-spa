@@ -22,6 +22,11 @@
 				</div>
 				<div class="ficha-ml__datos">
 					<article-data></article-data>
+					<!-- Marca de compatibilidad con el vehículo activo (autopartes), sólo en la ficha. -->
+					<compatibility-mark
+					v-if="es_ficha"
+					class="ficha-ml__compatible"
+					:match="vehicle_match"></compatibility-mark>
 				</div>
 				<div class="ficha-ml__compra">
 					<caja-de-compra
@@ -44,6 +49,8 @@
 				En el modal de agregar al carrito no van: ahi el comprador esta a un click de
 				cerrar la compra y mostrarle otros seis productos es sacarlo de eso.
 			-->
+			<!-- Equivalencias y «Sirve para»: antes de los relacionados y sólo en la ficha. -->
+			<autoparts v-if="es_ficha"></autoparts>
 			<relacionados v-if="es_ficha"></relacionados>
 		</div>
 
@@ -60,9 +67,22 @@ export default {
 		ArticleData: () => import('@/components/article/components/data/Index'),
 		CajaDeCompra: () => import('@/components/article/components/data/buy-box/Index'),
 		Relacionados: () => import('@/components/article/components/Relacionados'),
+		Autoparts: () => import('@/components/article/components/autoparts/Index'),
+		CompatibilityMark: () => import('@/components/article/components/autoparts/CompatibilityMark'),
 		Description: () => import('@/components/article/components/Description'),
 	},
 	computed: {
+		/**
+		 * Si el artículo sirve al vehículo activo (true/false), o null sin selección válida o sin
+		 * la capacidad de autopartes. Lo calcula tienda-api y lo guarda `article_autoparts`.
+		 *
+		 * @returns {boolean|null}
+		 */
+		vehicle_match() {
+			/* El módulo puede no estar (tiendas armadas a mano en pruebas): sin él, sin marca. */
+			const autoparts = this.$store.state.article_autoparts
+			return autoparts ? autoparts.vehicle_match : null
+		},
 		tiene_descripcion() {
 			return tiene_descripcion(this.article_to_show)
 		},
@@ -126,6 +146,10 @@ export default {
 	max-width: 1180px
 	margin-left: auto
 	margin-right: auto
+
+	// Chip «Compatible con tu …» debajo de los datos del artículo (autopartes).
+	.ficha-ml__compatible
+		margin-top: 12px
 
 	.ficha-ml__descripcion
 		margin-top: 1.5rem
