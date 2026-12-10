@@ -98,3 +98,34 @@ export function compatibility_text(match, label) {
 	}
 	return ''
 }
+
+/**
+ * Texto de stock de un artículo equivalente en la ficha. Mismo criterio que la caja de compra
+ * (`buy-box/Index.vue`): el comercio puede apagar el texto con
+ * `online_configuration.mostrar_stock_disponible === false` (sin la clave se muestra), y un
+ * artículo agotado no lleva texto (la tarjeta ya dice «Agotado»).
+ *
+ * @param {object} article Equivalente (`stock`, `article_variants`).
+ * @param {object|null} commerce Comercio con su `online_configuration`.
+ * @returns {string} «Stock disponible» o '' si no corresponde mostrarlo.
+ */
+export function equivalent_stock_text(article, commerce) {
+	const config = commerce && commerce.online_configuration ? commerce.online_configuration : {}
+	if (!article || config.mostrar_stock_disponible === false) {
+		return ''
+	}
+	/* «Ignorar stock»: todo artículo se trata como siempre disponible. */
+	if (config.ignorar_stock) {
+		return 'Stock disponible'
+	}
+	const variants = article.article_variants || []
+	if (variants.length) {
+		return variants.some(variant => variant.stock === null || variant.stock > 0) ? 'Stock disponible' : ''
+	}
+	/* Con «stock null = 0», un stock sin cargar cuenta como agotado. */
+	const null_is_zero = [true, 1, '1'].indexOf(config.stock_null_equal_0) !== -1
+	if (article.stock === null || article.stock === undefined) {
+		return null_is_zero ? '' : 'Stock disponible'
+	}
+	return article.stock > 0 ? 'Stock disponible' : ''
+}

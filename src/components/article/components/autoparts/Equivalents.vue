@@ -23,13 +23,22 @@
 				<article-card
 				full_width
 				:article="equivalent"></article-card>
-				<compatibility-mark
-				:match="equivalent.vehicle_match"></compatibility-mark>
+				<div class="autoparts-equivalents__meta">
+					<compatibility-mark
+					:match="equivalent.vehicle_match"></compatibility-mark>
+					<span
+					v-if="stock_text(equivalent)"
+					class="autoparts-equivalents__stock">
+						{{ stock_text(equivalent) }}
+					</span>
+				</div>
 			</div>
 		</div>
 	</section>
 </template>
 <script>
+import { equivalent_stock_text } from '@/helpers/buyer_vehicles'
+
 /**
  * «Equivalencias» de la ficha: tarjetas de artículo (las mismas de los relacionados) y, debajo
  * de cada una, la marca de compatibilidad con el vehículo activo.
@@ -44,6 +53,16 @@ export default {
 		/* Hasta 24 equivalentes que trae E4 (arreglo plano). */
 		equivalents() {
 			return this.$store.state.article_autoparts.equivalents
+		},
+	},
+	methods: {
+		/**
+		 * Stock de un equivalente, respetando `mostrar_stock_disponible` del comercio.
+		 * @param {object} equivalent Artículo equivalente.
+		 * @returns {string}
+		 */
+		stock_text(equivalent) {
+			return equivalent_stock_text(equivalent, this.commerce)
 		},
 	},
 }
@@ -84,4 +103,15 @@ export default {
 		display: flex
 		flex-direction: column
 		gap: 6px
+
+	// Chip de compatibilidad y stock, uno junto al otro (se parten en renglones en teléfono).
+	.autoparts-equivalents__meta
+		display: flex
+		flex-wrap: wrap
+		align-items: center
+		gap: 4px 8px
+
+	.autoparts-equivalents__stock
+		font-size: .78rem
+		color: rgba(0, 0, 0, .65)
 </style>
