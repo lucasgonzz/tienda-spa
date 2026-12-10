@@ -8,7 +8,19 @@
 			class="header">
 				Descripcion
 			</h5>
-			<div 
+			<!--
+				HTML nuevo del canal: ya viene sanitizado por empresa-api (nunca texto plano sin escapar).
+				El tamaño configurado va en el contenedor y los estilos del editor en `.description-html`.
+			-->
+			<div
+			v-if="descripcion_a_mostrar.html"
+			class="body description">
+				<div
+				class="description-html"
+				:style="description_content_style"
+				v-html="descripcion_a_mostrar.html"></div>
+			</div>
+			<div
 			v-for="(description, index) in descripcion_a_mostrar.estructuradas"
 			:key="description.id ? 'description-'+description.id : 'description-index-'+index"
 			class="body description">
@@ -106,4 +118,61 @@ export default {
 		font-weight: bold 
 		margin: 10px 0
 		text-align: left
+	.description-html
+		text-align: left
+		overflow-wrap: break-word
+		line-height: 1.5
+		p
+			margin: 0 0 .75em 0
+		h1, h2, h3, h4
+			font-weight: bold
+			line-height: 1.25
+			margin: .9em 0 .4em 0
+		h1
+			font-size: 1.6em
+		h2
+			font-size: 1.35em
+		h3
+			font-size: 1.15em
+		h4
+			font-size: 1em
+		ul, ol
+			margin: 0 0 .75em 0
+			padding-left: 1.5em
+		ul
+			list-style: disc
+		ol
+			list-style: decimal
+		blockquote
+			margin: 0 0 .75em 0
+			padding-left: 1em
+			border-left: 4px solid #DDDDDD
+		a
+			color: var(--secondary-color)
+			text-decoration: underline
+		img
+			max-width: 100%
+			height: auto
+		table
+			max-width: 100%
+			border-collapse: collapse
+		td, th
+			border: 1px solid #DDDDDD
+			padding: 4px 8px
+		.ql-align-center
+			text-align: center
+		.ql-align-right
+			text-align: right
+		.ql-align-justify
+			text-align: justify
+		.ql-size-small
+			font-size: .75em
+		.ql-size-large
+			font-size: 1.5em
+		.ql-size-huge
+			font-size: 2.5em
+		.ql-indent-1
+			padding-left: 3em
+		.ql-indent-2
+			padding-left: 6em
 </style>

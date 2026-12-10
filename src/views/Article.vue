@@ -69,6 +69,7 @@
 </template>
 
 <script>
+import { descripcion_del_canal } from '@/helpers/descripcion_articulo'
 import Advise from '@/components/article/modals/Advise'
 
 import CanSeePrices from '@/components/home/components/CanSeePrices'
@@ -200,6 +201,15 @@ export default {
 			 * (3) la generica. Antes tomaba solo el contenido de la primera descripcion, sin
 			 * titulo, y el SPA pisaba con vue-meta lo que el servidor habia dicho.
 			 */
+			/* Canal nuevo: manda su HTML; si está vacío a propósito va la genérica, sin filas viejas. */
+			let canal = descripcion_del_canal(this.article)
+			if (canal.modo !== 'filas') {
+				let texto_canal = this.seo_texto_plano(canal.html)
+				if (texto_canal) {
+					return this.seo_recortar(texto_canal)
+				}
+				return this.seo_recortar(this.article.name + ' en ' + this.commerce.company_name + '. ' + this.seo_sufijo_compra())
+			}
 			let partes = []
 			if (Array.isArray(this.article.descriptions)) {
 				this.article.descriptions.forEach(descripcion_con_titulo => {
