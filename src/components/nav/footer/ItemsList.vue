@@ -147,6 +147,13 @@
 					Mis Pedidos
 				</div>
 				<div
+				v-if="vehicles_enabled"
+				@click="toMyVehicles"
+				class="item">
+					<i v-if="mobile" class="bi bi-car-front"></i>
+					Mis vehículos
+				</div>
+				<div
 				@click="logout"
 				class="item">
 					<i v-if="mobile" class="bi bi-box-arrow-right"></i>

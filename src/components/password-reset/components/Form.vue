@@ -325,6 +325,8 @@ export default {
 					.then(() => {
 	        			this.$store.commit('auth/setLoading', false)
 	        			this.recargar_articulos_con_la_sesion()
+	        			// Mis vehículos: es un camino de login, entra el predeterminado y se ofrece guardar el del navegador.
+	        			this.$store.dispatch('buyer_vehicles/after_login')
 	        			this.$router.push({name: 'Home'})
 					})
 					.catch(err => {

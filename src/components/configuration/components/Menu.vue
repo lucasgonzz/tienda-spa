@@ -27,6 +27,13 @@
 		class="apretable s">
 			Mis direcciones
 		</b-list-group-item>
+		<!-- Vehículos guardados (10/12/2026): sólo con la capacidad de autopartes y una cuenta. -->
+		<b-list-group-item
+		v-if="vehiculos_activos"
+		v-b-modal="'mis-vehiculos'"
+		class="apretable s">
+			Mis vehículos
+		</b-list-group-item>
 		<b-list-group-item
 		@click="logout"
 		class="apretable s">
@@ -62,6 +69,17 @@ export default {
 		sesion_sin_cuenta() {
 			return !!(this.user && this.$store.state.buyer_addresses.sin_cuenta_para === this.user.id)
 		},
+		/**
+		 * "Mis vehículos" existe con la capacidad de autopartes de la tienda
+		 * (`vehicle_compatibility/autoparts_enabled`) y si la API no respondió `sin_cuenta` para
+		 * esta sesión (la ficha del checkout de invitado no es una cuenta).
+		 *
+		 * @returns {boolean}
+		 */
+		vehiculos_activos() {
+			return this.$store.getters['vehicle_compatibility/autoparts_enabled']
+				&& !(this.user && this.$store.state.buyer_vehicles.no_account_for === this.user.id)
+		},
 	},
 	created() {
 		/*
@@ -71,6 +89,13 @@ export default {
 		 */
 		if (this.direcciones_de_envio_activas && this.user && this.$store.state.buyer_addresses.cargada_para !== this.user.id) {
 			this.$store.dispatch('buyer_addresses/fetch').catch(() => {})
+		}
+		/*
+		 * Lo mismo con los vehículos: se le pregunta a la API para saber si la sesión es de una
+		 * cuenta; si responde `sin_cuenta`, la opción se esconde sola (ver `vehiculos_activos`).
+		 */
+		if (this.vehiculos_activos && this.user && this.$store.state.buyer_vehicles.loaded_for !== this.user.id) {
+			this.$store.dispatch('buyer_vehicles/fetch').catch(() => {})
 		}
 	},
 }

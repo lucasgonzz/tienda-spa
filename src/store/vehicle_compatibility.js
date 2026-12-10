@@ -1,6 +1,8 @@
 /**
  * Normaliza una selección del catálogo o del navegador.
- * @param {object|null} vehicle Identidad de marca, modelo y año.
+ * La versión (`version_id` + `version`) se conserva SÓLO si vienen las dos y son válidas: si no, el objeto
+ * es el de 5 claves de 1.6.9 y lo que ya estaba guardado en el navegador se sigue leyendo igual.
+ * @param {object|null} vehicle Identidad de marca, modelo y año (y versión opcional).
  * @returns {object|null}
  */
 function normalize_vehicle(vehicle) {
@@ -11,13 +13,21 @@ function normalize_vehicle(vehicle) {
 		|| typeof vehicle.model !== 'string' || !vehicle.model) {
 		return null
 	}
-	return {
+	/* Objeto base de 5 claves, idéntico al de 1.6.9. */
+	const normalized = {
 		brand_id: vehicle.brand_id,
 		brand: vehicle.brand,
 		model_id: vehicle.model_id,
 		model: vehicle.model,
 		year: vehicle.year,
 	}
+	/* La versión viaja completa o no viaja: un id sin nombre (o al revés) se descarta. */
+	if (Number.isInteger(vehicle.version_id) && vehicle.version_id >= 1
+		&& typeof vehicle.version === 'string' && vehicle.version) {
+		normalized.version_id = vehicle.version_id
+		normalized.version = vehicle.version
+	}
+	return normalized
 }
 
 /**
@@ -71,7 +81,12 @@ export function with_vehicle_filter(url, vehicle) {
 		return url
 	}
 	const separator = url.includes('?') ? '&' : '?'
-	return url + separator + 'vehicle_model_id=' + vehicle.model_id + '&vehicle_year=' + vehicle.year
+	let filtered = url + separator + 'vehicle_model_id=' + vehicle.model_id + '&vehicle_year=' + vehicle.year
+	/* La versión es opcional: sin ella el pedido es el de 1.6.9. */
+	if (vehicle.version_id) {
+		filtered += '&vehicle_version_id=' + vehicle.version_id
+	}
+	return filtered
 }
 
 /**
@@ -99,12 +114,15 @@ export default {
 		commerce_id: null,
 		enabled: false,
 		plate_enabled: false,
+		/* Capacidad nueva (versiones, Mis vehículos, equivalencias): depende de la de 1.6.9. */
+		autoparts: false,
 		vehicle: null,
 	}),
 	getters: {
 		/* Las capacidades de tiendas con API anterior no incluyen estas claves. */
 		enabled: state => state.enabled,
 		plate_enabled: state => state.plate_enabled,
+		autoparts_enabled: state => state.autoparts,
 		active_vehicle: state => state.enabled ? state.vehicle : null,
 	},
 	mutations: {
@@ -122,6 +140,8 @@ export default {
 			state.commerce_id = commerce_id
 			state.enabled = enabled
 			state.plate_enabled = enabled && commerce.vehicle_plate_lookup === true
+			/* Sólo el booleano true la enciende (la API anterior no manda la clave). */
+			state.autoparts = enabled && commerce.vehicle_autoparts === true
 		},
 		/**
 		 * Actualiza el vehículo en pantalla.

@@ -68,6 +68,8 @@ export default {
 					.then(() => {
 						if (this.authenticated) {
 							this.recargar_articulos_con_la_sesion()
+							/* Mis vehículos: entra el predeterminado y se ofrece guardar el del navegador. */
+							this.$store.dispatch('buyer_vehicles/after_login')
 							this.checkCart()
 							if (this.route_name == 'Register') {
 								this.$router.replace({name : this.route_name, params: {view: 'codigo-de-verificacion'}})
