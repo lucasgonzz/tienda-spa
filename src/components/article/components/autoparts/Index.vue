@@ -7,6 +7,8 @@
 	</div>
 </template>
 <script>
+import buyer_vehicles_loader from '@/mixins/buyer_vehicles_loader'
+
 /**
  * Bloque de autopartes de la ficha (misión tienda-mis-vehiculos-y-equivalencias, 10/12/2026):
  * «Equivalencias» y «Sirve para». Va dentro de la tarjeta del artículo, antes de los productos
@@ -18,6 +20,8 @@
  */
 export default {
 	name: 'Autoparts',
+	/* La ficha también necesita la lista para el alias del chip «Compatible con tu …». */
+	mixins: [buyer_vehicles_loader],
 	components: {
 		Equivalents: () => import('@/components/article/components/autoparts/Equivalents'),
 		FitsVehicles: () => import('@/components/article/components/autoparts/FitsVehicles'),

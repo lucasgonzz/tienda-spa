@@ -117,6 +117,7 @@
 
 <script>
 import { vehicle_label, same_vehicle } from '@/helpers/buyer_vehicles'
+import buyer_vehicles_loader from '@/mixins/buyer_vehicles_loader'
 
 /**
  * Mensajes de consulta que conservan la selección manual como alternativa.
@@ -138,6 +139,8 @@ function plate_error_message(status) {
 
 export default {
 	name: 'VehicleCompatibility',
+	/* Trae «Mis vehículos» también con la sesión restaurada (sin aplicar el predeterminado). */
+	mixins: [buyer_vehicles_loader],
 	/* Subcomponentes de «Mis vehículos»: lazy, sólo se bajan con la capacidad de autopartes. */
 	components: {
 		SavedVehiclePicker: () => import('@/components/vehicle-compatibility/SavedVehiclePicker'),
