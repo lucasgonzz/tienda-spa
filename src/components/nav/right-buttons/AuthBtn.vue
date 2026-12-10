@@ -16,6 +16,12 @@
 				Mis pedidos
 			</b-dropdown-item>
 			<b-dropdown-item
+			v-if="vehicles_enabled"
+			@click="toMyVehicles">
+				<i class="bi bi-car-front"></i>
+				Mis vehículos
+			</b-dropdown-item>
+			<b-dropdown-item
 			v-if="user.comercio_city_client_id"
 			@click="toCuentaCorriente">
 				<i class="bi bi-person"></i>

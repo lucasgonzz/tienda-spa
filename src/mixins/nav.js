@@ -12,6 +12,16 @@ export default {
 		messages_not_read() {
 			return this.$store.state.messages.messages_not_read
 		},
+		/**
+		 * «Mis vehículos» en el menú del comprador (escritorio y teléfono): sólo con la capacidad de
+		 * autopartes y una sesión de cuenta (la ficha del checkout de invitado responde `sin_cuenta`).
+		 *
+		 * @returns {boolean}
+		 */
+		vehicles_enabled() {
+			return !!this.$store.getters['vehicle_compatibility/autoparts_enabled']
+				&& !(this.user && this.$store.state.buyer_vehicles.no_account_for === this.user.id)
+		},
 		user_name() {
 			if (this.user.name.indexOf(' ') != -1) {
 				return this.user.name.substring(0, this.user.name.indexOf(' '))
@@ -133,6 +143,12 @@ export default {
 					this.$store.dispatch('orders/getOrders')
 				}
 			}
+		},
+		/**
+		 * Lleva a «Mi cuenta» y abre «Mis vehículos» (Configuration.vue lee `?abrir=mis-vehiculos`).
+		 */
+		toMyVehicles() {
+			this.$router.push({name: 'Configuration', query: {abrir: 'mis-vehiculos'}}).catch(() => {})
 		},
 		toCuentaCorriente() {
 			if (this.$route.name != 'CuentaCorriente') {

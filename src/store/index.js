@@ -28,6 +28,8 @@ import delivery_day from './delivery_day'
 import buyer_addresses from './buyer_addresses'
 import { observar_checkout } from './checkout_session'
 import vehicle_compatibility, { observe_vehicle_commerce } from './vehicle_compatibility'
+// «Mis vehículos» del comprador (misión tienda-mis-vehiculos-y-equivalencias, 10/12/2026).
+import buyer_vehicles, { observe_buyer_vehicles } from './buyer_vehicles'
 
 import client_offers from './client_offers'
 
@@ -76,10 +78,13 @@ export default new Vuex.Store({
 		current_acount,
 		buyer_addresses,
 		vehicle_compatibility,
+		buyer_vehicles,
 	},
 	plugins: [
 		// Logout o cambio de comprador: limpia sus direcciones guardadas y la elegida en el carrito.
 		observar_checkout,
 		observe_vehicle_commerce,
+		// Cierre de sesión o cambio de comprador: vacía sus vehículos guardados.
+		observe_buyer_vehicles,
 	],
 })
