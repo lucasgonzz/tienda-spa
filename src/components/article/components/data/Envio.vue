@@ -59,8 +59,14 @@ export default {
 				})
 			}
 			if (this.flag_activo(this.commerce.online_configuration.retiro_por_local)) {
+				// Leyenda del retiro: por defecto «por el local». Si el comercio prendió la opcion
+				// `leyenda_retiro_deposito` (retira en un deposito, no en un local) dice «por nuestro
+				// deposito». Apagada, ausente o undefined (API vieja) = leyenda de siempre.
+				const texto_retiro = this.flag_activo(this.commerce.online_configuration.leyenda_retiro_deposito)
+					? 'Retirá gratis por nuestro depósito'
+					: 'Retirá gratis por el local'
 				renglones.push({
-					texto: 'Retirá gratis por el local',
+					texto: texto_retiro,
 					icono: 'bi bi-shop',
 				})
 			}
