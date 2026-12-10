@@ -347,6 +347,8 @@ export default {
 			this.$store.commit('auth/setUser', res.data.buyer)
 
 			this.recargar_articulos_con_la_sesion()
+			/* Mis vehículos: se ofrece guardar el vehículo que el navegador ya tenía activo. */
+			this.$store.dispatch('buyer_vehicles/after_login')
 
 			this.redirectAfterLogin()
 		},

@@ -2,7 +2,7 @@
 	<section v-if="enabled" class="vehicle-compatibility" aria-label="Buscar por vehículo">
 		<div v-if="vehicle" class="vehicle-compatibility__selection">
 			<p class="mb-0" aria-live="polite">
-				Compatible con tu <strong>{{ vehicle.brand }} {{ vehicle.model }}<template v-if="vehicle.version"> {{ vehicle.version }}</template> {{ vehicle.year }}</strong>
+				Compatible con tu <strong>{{ vehicle_text }}</strong>
 			</p>
 			<div class="vehicle-compatibility__actions">
 				<button v-if="!editing" type="button" class="btn btn-sm btn-outline-secondary" @click="open_editor">
@@ -16,6 +16,11 @@
 				</button>
 			</div>
 		</div>
+
+		<!-- Con sesión y vehículos guardados: elegir con cuál de ellos se compra. -->
+		<saved-vehicle-picker v-if="has_saved_vehicles" class="vehicle-compatibility__saved" :catalog="catalog"></saved-vehicle-picker>
+		<!-- Oferta de guardar el vehículo del navegador después de iniciar sesión. -->
+		<save-vehicle-offer v-if="saved_offer" class="vehicle-compatibility__saved"></save-vehicle-offer>
 
 		<div v-if="!vehicle || editing" class="vehicle-compatibility__editor">
 			<p class="vehicle-compatibility__title mb-0">Buscá repuestos para tu vehículo</p>
@@ -111,6 +116,8 @@
 </template>
 
 <script>
+import { vehicle_label, same_vehicle } from '@/helpers/buyer_vehicles'
+
 /**
  * Mensajes de consulta que conservan la selección manual como alternativa.
  * @param {number|undefined} status Estado HTTP de tienda-api.
@@ -131,6 +138,11 @@ function plate_error_message(status) {
 
 export default {
 	name: 'VehicleCompatibility',
+	/* Subcomponentes de «Mis vehículos»: lazy, sólo se bajan con la capacidad de autopartes. */
+	components: {
+		SavedVehiclePicker: () => import('@/components/vehicle-compatibility/SavedVehiclePicker'),
+		SaveVehicleOffer: () => import('@/components/vehicle-compatibility/SaveVehicleOffer'),
+	},
 	props: {
 		catalog: { type: Boolean, default: false },
 	},
@@ -175,6 +187,36 @@ export default {
 		/* Capacidad nueva: versiones del vehículo (E1b). Sin ella no hay pedidos nuevos. */
 		autoparts_enabled() {
 			return this.$store.getters['vehicle_compatibility/autoparts_enabled']
+		},
+		/* Vehículos guardados del comprador; vacío sin la capacidad nueva o sin sesión. */
+		saved_vehicles() {
+			if (!this.autoparts_enabled || !this.$store.state.buyer_vehicles || !this.$store.state.auth || !this.$store.state.auth.user) {
+				return []
+			}
+			return this.$store.state.buyer_vehicles.models
+		},
+		/* El selector de «Mis vehículos» sólo aparece si hay alguno guardado. */
+		has_saved_vehicles() {
+			return this.saved_vehicles.length > 0
+		},
+		/* Oferta pendiente de guardar el vehículo del navegador. */
+		saved_offer() {
+			return this.autoparts_enabled && !!this.$store.state.buyer_vehicles && !!this.$store.state.buyer_vehicles.offer
+		},
+		/*
+		 * Cómo se nombra el vehículo activo: el alias si coincide con uno guardado («Mi Gol»); si no,
+		 * «Marca Modelo [Versión] Año».
+		 */
+		vehicle_text() {
+			const vehicle = this.vehicle
+			if (!vehicle) {
+				return ''
+			}
+			const saved = this.saved_vehicles.find(item => same_vehicle(vehicle, item))
+			if (saved) {
+				return vehicle_label(saved)
+			}
+			return [vehicle.brand, vehicle.model, vehicle.version, vehicle.year].filter(Boolean).join(' ')
 		},
 		/* El cuarto select sólo aparece si el modelo elegido tiene versiones. */
 		show_versions() {
@@ -486,6 +528,10 @@ export default {
 
 	&__selection + &__editor
 		margin-top: 1rem
+
+	/* Selector de vehículos guardados y oferta, debajo del vehículo activo. */
+	&__saved
+		margin-top: .75rem
 
 	&__title
 		font-size: 1.1rem
