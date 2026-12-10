@@ -24,7 +24,7 @@
 	</div>
 </template>
 <script>
-import { descripciones_a_mostrar } from '@/helpers/descripcion_articulo'
+import { descripciones_a_mostrar, html_a_texto } from '@/helpers/descripcion_articulo'
 
 export default {
 	name: 'SaberDelProducto',
@@ -73,6 +73,10 @@ export default {
 		 */
 		texto_completo() {
 			let descripcion = descripciones_a_mostrar(this.article)
+			/* HTML nuevo: se resume en texto plano, con corte entre bloques. */
+			if (descripcion.html) {
+				return html_a_texto(descripcion.html)
+			}
 			let partes = []
 			descripcion.estructuradas.forEach(estructurada => {
 				if (estructurada.content) {
@@ -121,7 +125,12 @@ export default {
 		 * @returns {string}
 		 */
 		texto_recortado_con_saltos() {
-			return this.texto_recortado.replace(/\n/g, '<br>')
+			let texto = this.texto_recortado
+			/* El texto del HTML nuevo puede traer `<` o `&` literales: se escapa antes del v-html. */
+			if (descripciones_a_mostrar(this.article).html) {
+				texto = texto.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+			}
+			return texto.replace(/\n/g, '<br>')
 		},
 	},
 	methods: {
