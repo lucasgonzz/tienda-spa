@@ -2,7 +2,7 @@
 	<section v-if="enabled" class="vehicle-compatibility" aria-label="Buscar por vehículo">
 		<div v-if="vehicle" class="vehicle-compatibility__selection">
 			<p class="mb-0" aria-live="polite">
-				Compatible con tu <strong>{{ vehicle.brand }} {{ vehicle.model }} {{ vehicle.year }}</strong>
+				Compatible con tu <strong>{{ vehicle.brand }} {{ vehicle.model }}<template v-if="vehicle.version"> {{ vehicle.version }}</template> {{ vehicle.year }}</strong>
 			</p>
 			<div class="vehicle-compatibility__actions">
 				<button v-if="!editing" type="button" class="btn btn-sm btn-outline-secondary" @click="open_editor">
@@ -32,7 +32,8 @@
 				</button>
 			</div>
 
-			<form v-if="mode === 'manual'" class="vehicle-compatibility__fields" @submit.prevent="apply_manual">
+			<form v-if="mode === 'manual'" class="vehicle-compatibility__fields"
+				:class="{ 'vehicle-compatibility__fields--versions': show_versions }" @submit.prevent="apply_manual">
 				<label class="mb-0">
 					Marca
 					<select v-model.number="brand_id" class="form-control" :disabled="!brands.length" @change="load_models">
@@ -52,6 +53,13 @@
 					<select v-model.number="year" class="form-control" :disabled="!years.length">
 						<option :value="null">Elegí un año</option>
 						<option v-for="available_year in years" :key="available_year" :value="available_year">{{ available_year }}</option>
+					</select>
+				</label>
+				<label v-if="show_versions" class="mb-0">
+					Versión (opcional)
+					<select v-model.number="version_id" class="form-control">
+						<option :value="null">Todas las versiones</option>
+						<option v-for="version in versions" :key="version.id" :value="version.id">{{ version.name }}</option>
 					</select>
 				</label>
 				<button type="submit" class="btn btn-primary" :disabled="!year || options_loading">
@@ -77,6 +85,20 @@
 				<button type="submit" class="btn btn-primary" :disabled="!plate || plate_loading">
 					{{ plate_loading ? 'Consultando…' : 'Buscar vehículo' }}
 				</button>
+			</form>
+			<form v-if="mode === 'plate' && plate_vehicle" class="vehicle-compatibility__fields vehicle-compatibility__fields--plate"
+				@submit.prevent="apply_plate_vehicle">
+				<p class="mb-0 vehicle-compatibility__wide">
+					Encontramos <strong>{{ plate_vehicle.brand }} {{ plate_vehicle.model }} {{ plate_vehicle.year }}</strong>.
+				</p>
+				<label class="mb-0">
+					Elegí la versión (opcional)
+					<select v-model.number="plate_version_id" class="form-control">
+						<option :value="null">Todas las versiones</option>
+						<option v-for="version in plate_versions" :key="version.id" :value="version.id">{{ version.name }}</option>
+					</select>
+				</label>
+				<button type="submit" class="btn btn-primary">Ver repuestos</button>
 			</form>
 			<div v-if="mode === 'plate' && plate_error" class="vehicle-compatibility__actions" role="status">
 				<span>{{ plate_error }}</span>
@@ -123,6 +145,14 @@ export default {
 			brands: [],
 			models: [],
 			years: [],
+			/* Versiones del modelo elegido (sólo con autoparts_enabled) y la elegida. */
+			versions: [],
+			version_id: null,
+			versions_request: 0,
+			/* Paso de versión después de una patente: el vehículo encontrado y sus versiones. */
+			plate_vehicle: null,
+			plate_versions: [],
+			plate_version_id: null,
 			options_loading: false,
 			options_error: '',
 			options_empty: '',
@@ -141,6 +171,14 @@ export default {
 		/* El servidor confirma si puede consultar una patente. */
 		plate_enabled() {
 			return this.$store.getters['vehicle_compatibility/plate_enabled']
+		},
+		/* Capacidad nueva: versiones del vehículo (E1b). Sin ella no hay pedidos nuevos. */
+		autoparts_enabled() {
+			return this.$store.getters['vehicle_compatibility/autoparts_enabled']
+		},
+		/* El cuarto select sólo aparece si el modelo elegido tiene versiones. */
+		show_versions() {
+			return this.autoparts_enabled && this.versions.length > 0
 		},
 		/* El filtro permanece visible al navegar entre categorías. */
 		vehicle() {
@@ -174,6 +212,7 @@ export default {
 	beforeDestroy() {
 		this.options_request++
 		this.plate_request++
+		this.versions_request++
 	},
 	methods: {
 		/** Abre el selector para cambiar la elección sin borrar el filtro vigente. */
@@ -197,6 +236,12 @@ export default {
 		reset_editor() {
 			this.options_request++
 			this.plate_request++
+			this.versions_request++
+			this.versions = []
+			this.version_id = null
+			this.plate_vehicle = null
+			this.plate_versions = []
+			this.plate_version_id = null
 			this.mode = 'manual'
 			this.brand_id = null
 			this.model_id = null
@@ -218,6 +263,7 @@ export default {
 			this.plate_request++
 			this.plate_loading = false
 			this.plate_error = ''
+			this.plate_vehicle = null
 			this.mode = mode
 			if (mode === 'manual' && this.enabled && !this.brands.length && !this.options_loading && (!this.vehicle || this.editing)) {
 				this.load_brands()
@@ -269,6 +315,9 @@ export default {
 		load_models() {
 			this.model_id = null
 			this.year = null
+			this.versions_request++
+			this.versions = []
+			this.version_id = null
 			this.models = []
 			this.years = []
 			if (!this.brand_id) {
@@ -283,10 +332,39 @@ export default {
 		load_years() {
 			this.year = null
 			this.years = []
+			this.versions_request++
+			this.versions = []
+			this.version_id = null
 			if (!this.model_id) {
 				return this.load_models()
 			}
+			/* Las versiones se piden aparte y en paralelo: son opcionales y no frenan el año. */
+			if (this.autoparts_enabled) {
+				this.load_versions(this.brand_id, this.model_id).then(versions => {
+					this.versions = versions
+				})
+			}
 			return this.load_options('years', { brand_id: this.brand_id, model_id: this.model_id }, 'No hay años disponibles para este modelo.')
+		},
+		/**
+		 * Pide las versiones de un modelo al catálogo completo (E1b). Es opcional: ante cualquier
+		 * error o respuesta vieja devuelve una lista vacía y el comprador sigue sin versión.
+		 * @param {number} brand_id Marca del modelo.
+		 * @param {number} model_id Modelo elegido.
+		 * @returns {Promise<Array>} Versiones disponibles (vacío si no hay o falló).
+		 */
+		load_versions(brand_id, model_id) {
+			const request = ++this.versions_request
+			const commerce_id = this.commerce_id
+			return this.$api.get('vehicle-compatibility/' + commerce_id + '/catalog', { params: { brand_id, model_id } })
+				.then(response => {
+					const versions = response.data && response.data.versions
+					if (request !== this.versions_request || commerce_id !== this.commerce_id || !Array.isArray(versions)) {
+						return []
+					}
+					return versions
+				})
+				.catch(() => [])
 		},
 		/** Repite el pedido que corresponde al nivel actual. */
 		retry_options() {
@@ -303,7 +381,13 @@ export default {
 			const brand = this.brands.find(item => item.id === this.brand_id)
 			const model = this.models.find(item => item.id === this.model_id)
 			if (brand && model && this.years.includes(this.year)) {
-				this.select_vehicle({ brand_id: brand.id, brand: brand.name, model_id: model.id, model: model.name, year: this.year })
+				const vehicle = { brand_id: brand.id, brand: brand.name, model_id: model.id, model: model.name, year: this.year }
+				const version = this.versions.find(item => item.id === this.version_id)
+				if (version) {
+					vehicle.version_id = version.id
+					vehicle.version = version.name
+				}
+				this.select_vehicle(vehicle)
 				this.close_editor()
 			}
 		},
@@ -324,8 +408,27 @@ export default {
 					if (request !== this.plate_request || commerce_id !== this.commerce_id || !this.plate_enabled) {
 						return
 					}
-					this.select_vehicle(response.data.vehicle)
-					this.close_editor()
+					const vehicle = response.data.vehicle
+					if (!this.autoparts_enabled) {
+						this.select_vehicle(vehicle)
+						this.close_editor()
+						return
+					}
+					/* Con la capacidad nueva se ofrece la versión (opcional) si el modelo tiene. */
+					return this.load_versions(vehicle.brand_id, vehicle.model_id).then(versions => {
+						if (request !== this.plate_request || commerce_id !== this.commerce_id) {
+							return
+						}
+						if (!versions.length) {
+							this.select_vehicle(vehicle)
+							this.close_editor()
+							return
+						}
+						this.plate_loading = false
+						this.plate_vehicle = vehicle
+						this.plate_versions = versions
+						this.plate_version_id = null
+					})
 				})
 				.catch(error => {
 					if (request === this.plate_request && commerce_id === this.commerce_id) {
@@ -333,6 +436,20 @@ export default {
 						this.plate_error = plate_error_message(error.response && error.response.status)
 					}
 				})
+		},
+		/** Aplica el vehículo de la patente con la versión elegida (o sin ella). */
+		apply_plate_vehicle() {
+			if (!this.plate_vehicle) {
+				return
+			}
+			const vehicle = { ...this.plate_vehicle }
+			const version = this.plate_versions.find(item => item.id === this.plate_version_id)
+			if (version) {
+				vehicle.version_id = version.id
+				vehicle.version = version.name
+			}
+			this.select_vehicle(vehicle)
+			this.close_editor()
 		},
 		/**
 		 * El listado de destino conserva categoría o término si el selector está en Inicio.
@@ -380,9 +497,22 @@ export default {
 		align-items: end
 		gap: .75rem
 
+		/* Con versión hay un cuarto select antes del botón. */
+		&--versions
+			grid-template-columns: repeat(4, minmax(0, 1fr)) auto
+
 		&--plate
 			grid-template-columns: minmax(0, 16rem) auto
 			justify-content: start
+
+	/* El texto del vehículo encontrado ocupa toda la fila del paso de versión. */
+	&__wide
+		grid-column: 1 / -1
+
+	@media (max-width: 1023px)
+		&__fields--versions
+			grid-template-columns: repeat(2, minmax(0, 1fr))
+			justify-content: stretch
 
 	@media (max-width: 767px)
 		&__fields, &__fields--plate
@@ -390,6 +520,6 @@ export default {
 			justify-content: stretch
 
 	@media (max-width: 479px)
-		&__fields, &__fields--plate
+		&__fields, &__fields--plate, &__fields--versions
 			grid-template-columns: minmax(0, 1fr)
 </style>
