@@ -547,7 +547,10 @@ export default {
 		 */
 		pagar_con_mercado_pago() {
 			let self = this
-			const subtotal_esperado = this.cart?.precio_web_ajustado?.subtotal
+			const sesion = capturar_checkout(this.$store.state)
+			const vigente = () => !self._isDestroyed && !self._isBeingDestroyed && checkout_vigente(self.$store.state, sesion)
+			const subtotal_visto = this.total_web
+			let subtotal_esperado = this.cart?.precio_web_ajustado?.subtotal
 
 			// null (la forma de pago no ofrece cuotas), 'contado' o la cantidad. Se lee ANTES del
 			// guardado y no adentro del .then: `cart/save` toma lo elegido en este mismo instante para
@@ -573,8 +576,12 @@ export default {
 			// cortar_si_el_guardado_descarto, por eso el store no avisa (`avisar_no_disponibles`).
 			return this.$store.dispatch('cart/save', { avisar_no_disponibles: false })
 			.then(function(descartados) {
+				if (!vigente()) return
 				self.cortar_si_el_guardado_descarto(descartados)
 				self.verificar_modo_del_pedido(false)
+				if (subtotal_esperado == null && self.cart?.precio_web_ajustado) {
+					subtotal_esperado = subtotal_visto
+				}
 				let cuerpo = {
 					payment_method: self.cart_payment_method,
 					// Hasta el 14/10/2026 viajaba tambien `cupon`: la tienda ya no tiene cupones. La
@@ -608,6 +615,7 @@ export default {
 				})
 			})
 			.then(function(res) {
+				if (!vigente()) return
 				const init_point = res.data && res.data.init_point ? res.data.init_point : null
 				const preference_id = res.data && res.data.preference_id ? res.data.preference_id : null
 
@@ -649,6 +657,7 @@ export default {
 				})
 			})
 			.catch(function(err) {
+				if (!vigente()) return
 				// 🔴 El mensaje de la API NO se le muestra al comprador, y no es por prolijidad. Los
 				// dos que puede devolver `MercadoPagoController@preference` son "El comercio no tiene
 				// una cuenta de Mercado Pago conectada" —un problema del NEGOCIO, que el comprador no

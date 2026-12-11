@@ -1027,7 +1027,9 @@ export default {
 			let pedido_creado = false
 			let resumen_enviado = null
 			// Solo el checkout que aún no cobró puede volver a pedir confirmación.
-			const subtotal_esperado = frenar_si_hay_descartes && !cobro_con_tarjeta
+			const puede_reconfirmar = frenar_si_hay_descartes && !cobro_con_tarjeta
+			const subtotal_visto = this.total_web
+			let subtotal_esperado = puede_reconfirmar
 				? (subtotal_de_preferencia ?? this.cart?.precio_web_ajustado?.subtotal)
 				: null
 
@@ -1080,6 +1082,9 @@ export default {
 				}
 				if (!checkout_vigente(self.$store.state, sesion)) throw new Error('checkout_cambio')
 				self.verificar_modo_del_pedido(aceptar_consulta_stock)
+				if (puede_reconfirmar && subtotal_esperado == null && self.cart.precio_web_ajustado) {
+					subtotal_esperado = subtotal_visto
+				}
 				const datos_consulta = aceptar_consulta_stock ? { aceptar_consulta_stock: true } : {}
 				resumen_enviado = {
 					cart_id: self.cart.id, total: self.total,

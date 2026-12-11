@@ -518,7 +518,9 @@ test('un cambio tardío del importe de Mercado Pago no repone el carrito de la c
 	assert.deepEqual(llamadas, [{ url: 'mercado-pago/preference', esperado: 50 }])
 	sesionB(store)
 	store.commit('cart/setCart', { id: 99, articles: [], promociones_vinoteca: [] })
-	respuesta.reject({ response: { status: 409, data: { codigo: 'subtotal_ajustado_cambio', cart: { id: 20 } } } })
+	respuesta.reject({ response: { status: 409, data: {
+		codigo: 'subtotal_ajustado_cambio', cart: { id: 20, articles: [], promociones_vinoteca: [] },
+	} } })
 	await pendiente
 
 	assert.equal(store.state.cart.cart.id, 99)
