@@ -285,6 +285,10 @@ export default {
 		 * @returns {number}
 		 */
 		total_web() {
+			const cart = this.$store.state.cart.cart
+			if (cart.precio_web_ajustado?.subtotal != null) {
+				return Number(cart.precio_web_ajustado.subtotal)
+			}
 			let comercio = this.$store.state.commerce.commerce
 			let configuracion = comercio && comercio.online_configuration
 			let recargo = Number(configuracion && configuracion.online_price_surchage)
@@ -292,7 +296,6 @@ export default {
 				return this.total
 			}
 			let factor = 1 + recargo / 100
-			let cart = this.$store.state.cart.cart
 			/*
 			 * Carrito con total del servidor (persistido, aunque pierda el id en un reintento): ni artículos,
 			 * promos ni combos traen el recargo, y el servidor lo aplica a todos al cobrar.
@@ -1011,7 +1014,7 @@ export default {
 		 *                                  `false` (ver arriba).
 		 * @returns {Promise<boolean|null>}
 		 */
-		makeOrder(from_mercadopago = false, mostrar_overlay = true, frenar_si_hay_descartes = false, aceptar_consulta_stock = false, cobro_con_tarjeta = null) {
+		makeOrder(from_mercadopago = false, mostrar_overlay = true, frenar_si_hay_descartes = false, aceptar_consulta_stock = false, cobro_con_tarjeta = null, subtotal_de_preferencia = null) {
 			if (pedidos_en_curso.has(this.$store.state.cart) || !this.canMakeOrder()) {
 				return Promise.resolve(null)
 			}
@@ -1023,6 +1026,10 @@ export default {
 			let continuacion = null
 			let pedido_creado = false
 			let resumen_enviado = null
+			// Solo el checkout que aún no cobró puede volver a pedir confirmación.
+			const subtotal_esperado = frenar_si_hay_descartes && !cobro_con_tarjeta
+				? (subtotal_de_preferencia ?? this.cart?.precio_web_ajustado?.subtotal)
+				: null
 
 			if (mostrar_overlay) {
 				this.$store.commit('auth/setLoading', true)
@@ -1085,6 +1092,7 @@ export default {
 					...(cobro_con_tarjeta || {}),
 					...(captcha_token ? { captcha_token } : {}),
 					...datos_consulta,
+					...(subtotal_esperado != null ? { subtotal_ajustado_esperado: subtotal_esperado } : {}),
 					commerce_id 	: env('VUE_APP_COMMERCE_ID'),
 					cart_id         : self.cart.id,
 					dolar_blue      : self.dolar_blue,
@@ -1157,6 +1165,9 @@ export default {
 				if (cobro_con_tarjeta && self.manejar_error_de_cobro_con_tarjeta(err)) {
 					return false
 				}
+				if (checkout_vigente(self.$store.state, sesion) && self.manejar_error_subtotal_personalizado(err)) {
+					return false
+				}
 				// El guardado descarto articulos no disponibles y se freno antes de crear el
 				// pedido: el aviso ya salio en cortar_si_el_guardado_descarto.
 				if (self.es_corte_por_articulos_no_disponibles(err)) {
@@ -1195,6 +1206,20 @@ export default {
 				return null
 			})
 			.finally(function() { pedidos_en_curso.delete(estado_pedido) })
+		},
+		/** Actualiza el resumen y permite al comprador confirmar de nuevo el importe. */
+		manejar_error_subtotal_personalizado(err) {
+			const respuesta = err?.response
+			const datos = respuesta?.data
+			if (respuesta?.status !== 409 || datos?.codigo !== 'subtotal_ajustado_cambio') {
+				return false
+			}
+
+			if (datos.cart) {
+				this.$store.commit('cart/setCart', datos.cart)
+			}
+			this.$toast.error('Cambió el importe de tu carrito. Revisalo y volvé a confirmar.')
+			return true
 		},
 		/**
 		 * Texto del aviso cuando el pedido se registró con un pago aprobado anterior del carrito. Usa las cuotas y el

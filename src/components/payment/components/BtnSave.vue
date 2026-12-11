@@ -547,6 +547,7 @@ export default {
 		 */
 		pagar_con_mercado_pago() {
 			let self = this
+			const subtotal_esperado = this.cart?.precio_web_ajustado?.subtotal
 
 			// null (la forma de pago no ofrece cuotas), 'contado' o la cantidad. Se lee ANTES del
 			// guardado y no adentro del .then: `cart/save` toma lo elegido en este mismo instante para
@@ -591,6 +592,7 @@ export default {
 					delivery_zone: self.cart.deliver && !self.zona_elegida_a_convenir ? self.cart_delivery_zone : null,
 					articles: self.articles,
 					cart_id: self.cart ? self.cart.id : null,
+					...(subtotal_esperado != null ? { subtotal_ajustado_esperado: subtotal_esperado } : {}),
 				}
 				if (cuotas_elegida === 'contado') {
 					cuerpo.contado = true
@@ -616,7 +618,10 @@ export default {
 				}
 
 				// frenar_si_hay_descartes = true: el comprador todavía no pagó, frenar acá es seguro.
-				return self.makeOrder(true, false, true)
+				const pedido = subtotal_esperado == null
+					? self.makeOrder(true, false, true)
+					: self.makeOrder(true, false, true, false, null, subtotal_esperado)
+				return pedido
 				.then(function(ok) {
 					if (ok === false) {
 						// 422 del envio por correo, o freno por articulos no disponibles: ya
@@ -662,6 +667,9 @@ export default {
 					return self.revisar_cuotas_tras_rechazo(cuotas_elegida)
 				}
 				self.procesando = false
+				if (self.manejar_error_subtotal_personalizado(err)) {
+					return
+				}
 				// El `cart/save` del principio descartó artículos no disponibles: el comprador ya
 				// fue avisado (y no es un problema de Mercado Pago).
 				if (self.es_corte_por_articulos_no_disponibles(err)) {

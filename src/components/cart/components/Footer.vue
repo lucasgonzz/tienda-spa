@@ -20,7 +20,7 @@
 		<!-- Total del pedido -->
 		<div class="cart-summary__total-row">
 			<span class="cart-summary__total-label">{{ pedido_a_consultar ? 'Total estimado' : 'Total' }}</span>
-			<span class="cart-summary__total-value">{{ price(total) }}</span>
+			<span class="cart-summary__total-value">{{ price(cart.precio_web_ajustado ? total_web : total) }}</span>
 		</div>
 
 		<!--

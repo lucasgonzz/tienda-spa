@@ -19,7 +19,7 @@
 					{{ badge.texto }}
 				</b-badge>
 			</span>
-			{{ price(article.pivot.price) }}
+			{{ precio_de_linea }}
 			<!-- En pedidos cerrados se muestra únicamente el importe histórico. -->
 			<span
 			v-if="precio_original_de_linea"
@@ -176,6 +176,12 @@ export default {
 		lista_personalizada() {
 			return this.precio_de_lista_personalizado(this.article)
 		},
+		/** En el carrito personalizado, el renglón usa la misma escala que el subtotal web. */
+		precio_de_linea() {
+			const recargo = this.$route.name === 'Cart' ? this.recargo_web_del_carrito_ajustado() : 0
+			const base = this.article.pivot.price
+			return this.price(recargo ? this.precio_web_unitario_ajustado(base, recargo) : base)
+		},
 		/**
 		 * El precio de lista de la línea, en la misma escala que el importe del carrito.
 		 *
@@ -197,11 +203,14 @@ export default {
 				return null
 			}
 			/* Conserva la base de la oferta cuando corresponde al precio de la línea. */
-			let base_de_oferta = this.precio_base_de_linea(this.article)
+			const recargo = this.recargo_web_del_carrito_ajustado()
+			const base_de_oferta = this.precio_base_de_linea(this.article)
 			if (base_de_oferta) {
-				return base_de_oferta
+				return recargo
+					? this.price(this.precio_web_unitario_ajustado(this.article.precio_sin_oferta, recargo))
+					: base_de_oferta
 			}
-			return this.precio_sin_ajustes_de_cliente(this.article, this.article.pivot.price)
+			return this.precio_sin_ajustes_de_cliente(this.article, this.article.pivot.price, recargo)
 		},
 		/**
 		 * Los badges de los ajustes del cliente en la linea del CARRITO. En pedidos ya

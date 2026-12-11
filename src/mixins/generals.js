@@ -362,8 +362,10 @@ export default {
 				
 			} 
 			if (this.commerce.online_configuration.online_price_surchage) {
-				price += price * Number(this.commerce.online_configuration.online_price_surchage) / 100
-				price = Math.round(price)
+				const recargo = Number(this.commerce.online_configuration.online_price_surchage)
+				price = this.ajustes_de_cliente(article).length
+					? this.precio_web_unitario_ajustado(price, recargo)
+					: Math.round(price + price * recargo / 100)
 			}
 			return formated ? this.price(price) : price
 
@@ -743,14 +745,15 @@ export default {
 			   al mandarlo, porque el carrito lo relee de la base y le aplica el factor ahi). Para
 			   mostrar lo mismo que se va a cobrar, el factor se aplica aca, con el mismo redondeo
 			   a centavos que el servidor. */
-			let factor_del_cliente = this.factor_de_ajustes(this.ajustes_de_cliente(article))
+			const ajustes = this.ajustes_de_cliente(article)
+			const factor_del_cliente = this.factor_de_ajustes(ajustes)
 			if (factor_del_cliente != 1) {
-				price = Math.round(price * factor_del_cliente * 100) / 100
+				price = this.precio_web_unitario_ajustado(price * factor_del_cliente, 0)
 			}
 			/* Mismo recargo y mismo redondeo que articlePriceEfectivo. Ver el bloque de arriba. */
 			if (this.commerce.online_configuration.online_price_surchage) {
-				price += price * Number(this.commerce.online_configuration.online_price_surchage) / 100
-				price = Math.round(price)
+				const recargo = Number(this.commerce.online_configuration.online_price_surchage)
+				price = ajustes.length ? this.precio_web_unitario_ajustado(price, recargo) : Math.round(price + price * recargo / 100)
 			}
 			return formated ? this.price(price) : price
 		},
@@ -973,7 +976,8 @@ export default {
 			if (!cantidad_pedida || isNaN(cantidad_pedida) || cantidad_pedida <= 0) {
 				return null
 			}
-			let base = this.articlePriceEfectivo(article, false)
+			const ajustes = this.ajustes_de_cliente(article)
+			const base = ajustes.length ? article.precio_sin_oferta : this.articlePriceEfectivo(article, false)
 			if (base === null || typeof base == 'undefined' || isNaN(Number(base))) {
 				return null
 			}
@@ -997,6 +1001,11 @@ export default {
 			}
 			/* Mismo redondeo a 2 decimales que hace el servidor al aplicar el porcentaje. */
 			let price = Math.round(Number(base) * (1 - porcentaje / 100) * 100) / 100
+			if (ajustes.length) {
+				const recargo = Number(this.commerce.online_configuration.online_price_surchage) || 0
+				price = this.precio_web_unitario_ajustado(price * this.factor_de_ajustes(ajustes), 0)
+				price = this.precio_web_unitario_ajustado(price, recargo)
+			}
 			return formated ? this.price(price) : price
 		},
 		/**
@@ -1561,7 +1570,7 @@ export default {
 		 * @param {number|string} precio Precio cobrado en la misma escala que la base.
 		 * @returns {string|null}
 		 */
-		precio_sin_ajustes_de_cliente(item, precio) {
+		precio_sin_ajustes_de_cliente(item, precio, recargo_web = 0) {
 			const ajustes = this.ajustes_de_cliente(item)
 			if (!ajustes.length || precio == null || precio === '') {
 				return null
@@ -1575,12 +1584,23 @@ export default {
 			// El importe exacto puede diferir hasta medio centavo del precio redondeado por la API.
 			if (original != null && original !== '' && Number.isFinite(Number(original))
 				&& Math.abs(Number(original) * factor - mostrado) <= 0.005000001) {
-				return this.price(Number(original))
+				return this.price(this.precio_web_unitario_ajustado(original, recargo_web))
 			}
 			if (!(factor > 0)) {
 				return null
 			}
-			return this.price(Math.round(mostrado / factor * 100) / 100)
+			const base = Math.round(mostrado / factor * 100) / 100
+			return this.price(this.precio_web_unitario_ajustado(base, recargo_web))
+		},
+		/** Importe a dos decimales, igual que la API al guardar cada renglón personalizado. */
+		precio_web_unitario_ajustado(precio, recargo_web) {
+			const importe = Number(precio) * (1 + Number(recargo_web) / 100)
+			return Math.round((importe + Number.EPSILON * Math.max(1, importe)) * 100) / 100
+		},
+		/** Recargo web publicado por la API para el carrito personalizado. */
+		recargo_web_del_carrito_ajustado() {
+			const cart = this.$store.state.cart.cart
+			return Number(cart?.precio_web_ajustado?.recargo) || 0
 		},
 		/**
 		 * Precio de lista de un artículo con ajustes del cliente. Conserva el tramo de lista

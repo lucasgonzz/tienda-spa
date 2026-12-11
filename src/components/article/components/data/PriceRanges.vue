@@ -6,10 +6,10 @@
 		v-if="mostrar_precio(range)"
 		:key="range.min">
 			<span v-if="range.precio_sin_ajustes_de_cliente != null" class="price__lista">
-				Precio de lista {{ price(range.precio_sin_ajustes_de_cliente) }}
+				Precio de lista {{ precio_del_tramo(range, true) }}
 			</span>
 			<div class="price-range">
-				<span class="price">{{ price(range.price) }}</span>
+				<span class="price">{{ precio_del_tramo(range) }}</span>
 				<span v-if="range.min > 1" class="p-l-10">desde {{ range.min }} unid.</span>
 			</div>
 		</div>
@@ -25,6 +25,15 @@ export default {
 		}
 	},
 	methods: {
+		/** Los tramos con ajustes usan el mismo redondeo web que el precio general. */
+		precio_del_tramo(range, lista = false) {
+			if (range.precio_sin_ajustes_de_cliente == null) {
+				return this.price(range.price)
+			}
+			const precio = lista ? range.precio_sin_ajustes_de_cliente : range.price
+			const recargo = Number(this.commerce.online_configuration.online_price_surchage) || 0
+			return this.price(this.precio_web_unitario_ajustado(precio, recargo))
+		},
 		mostrar_precio(range) {
 			return range.min
 		}
