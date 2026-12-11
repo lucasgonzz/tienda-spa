@@ -20,14 +20,11 @@
 				</b-badge>
 			</span>
 			{{ price(article.pivot.price) }}
-			<!--
-				El precio original tachado al lado de lo que se cobra, solo en el CARRITO. Ver
-				precio_original_de_linea: en pedidos ya cerrados no va, y la base se compara
-				contra el pivot y no contra articlePriceEfectivo.
-			-->
+			<!-- En pedidos cerrados se muestra únicamente el importe histórico. -->
 			<span
 			v-if="precio_original_de_linea"
-			class="price__tachado">
+			:class="badges_de_linea.length ? 'price__lista' : 'price__tachado'">
+				<span v-if="badges_de_linea.length">Precio de lista </span>
 				{{ precio_original_de_linea }}
 			</span>
 		</p>
@@ -49,7 +46,8 @@
 					</b-badge>
 					<span
 					v-if="precio_original_de_promo"
-					class="price__original-arriba">
+					class="price__lista">
+						Precio de lista
 						{{ precio_original_de_promo }}
 					</span>
 				</span>
@@ -71,6 +69,9 @@
 					class="precio-por-caja text-danger">
 						Precio X Caja: {{ articlePriceEfectivo(article) }}
 					</p>
+				<span v-if="lista_personalizada" class="price__lista">
+					Precio de lista {{ lista_personalizada }}
+				</span>
 
 				</div>
 
@@ -91,9 +92,7 @@
 					v-if="precio_original_con_descuentos || badges_de_descuento.length"
 					class="price__linea-descuento">
 						<!--
-							Verde para los descuentos (los del articulo y los del cliente), ambar
-							para los recargos del cliente (decision 3 de Lucas). Con un recargo que
-							domina no hay tachado: el renglon queda con los badges solos.
+						Verde para los descuentos y ámbar para los recargos del cliente.
 						-->
 						<b-badge
 						v-for="badge in badges_de_descuento"
@@ -102,10 +101,13 @@
 							{{ badge.texto }}
 						</b-badge>
 						<span
-						v-if="precio_original_con_descuentos"
+						v-if="precio_original_con_descuentos && !lista_personalizada"
 						class="price__original-arriba">
 							{{ precio_original_con_descuentos }}
 						</span>
+					</span>
+					<span v-if="lista_personalizada" class="price__lista">
+						Precio de lista {{ lista_personalizada }}
 					</span>
 					{{ articlePriceEfectivo(article) }}
 					<!--
@@ -115,7 +117,7 @@
 						esto no se renderiza.
 					-->
 					<span
-					v-if="precio_sin_oferta(article)"
+					v-if="!lista_personalizada && precio_sin_oferta(article)"
 					class="price__tachado">
 						{{ precio_sin_oferta(article) }}
 					</span>
@@ -170,15 +172,19 @@ export default {
 		is_promocion_vinoteca() {
 			return typeof this.article.bar_code == 'undefined'
 		},
+		/** Precio de lista para las tarjetas personalizadas de este catálogo. */
+		lista_personalizada() {
+			return this.precio_de_lista_personalizado(this.article)
+		},
 		/**
-		 * El precio original de esta linea, para tacharlo al lado de lo que se cobra.
+		 * El precio de lista de la línea, en la misma escala que el importe del carrito.
 		 *
 		 * 🔴 Solo en el CARRITO, y la exclusion de 'Orders' es deliberada: en un pedido ya
 		 * cerrado el precio del pivot es HISTORICO — es lo que se cobro el dia que se
 		 * confirmo—, y tacharle al lado la base de hoy seria anunciar un ahorro que nadie sabe
 		 * si existio. Si el precio de lista bajo desde entonces, incluso seria al reves.
 		 *
-		 * 🔴 La base sale de precio_base_de_linea() y no de precio_sin_oferta(): en esta vista
+		 * La base sale de precio_base_de_linea() y no de precio_sin_oferta(): en esta vista
 		 * el precio que se muestra es `article.pivot.price`, resuelto por el servidor y SIN el
 		 * online_price_surchage que el SPA le suma a final_price. La comparacion tiene que ir
 		 * contra el pivot y en su misma escala, o los dos numeros de al lado serian de escalas
@@ -190,8 +196,7 @@ export default {
 			if (this.$route.name != 'Cart') {
 				return null
 			}
-			/* Con oferta personalizada manda su base; si no, la de antes de los ajustes del
-			   cliente, reconstruida desde el pivot con el factor de los badges de al lado. */
+			/* Conserva la base de la oferta cuando corresponde al precio de la línea. */
 			let base_de_oferta = this.precio_base_de_linea(this.article)
 			if (base_de_oferta) {
 				return base_de_oferta

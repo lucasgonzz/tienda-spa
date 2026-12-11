@@ -1554,35 +1554,56 @@ export default {
 			return badges
 		},
 		/**
-		 * El precio de antes de los ajustes del cliente para algo con precio FIJO (combo o
-		 * promo de vinoteca), para tacharlo al lado del ajustado. null si no hay nada honesto
-		 * que tachar: sin ajustes, o si los recargos dominan (el de antes no es mayor).
-		 *
-		 * `precio` es el que se esta mostrando al lado (final_price en un listado, pivot.price
-		 * en el carrito): el tachado se reconstruye dividiendo por el factor, asi los badges
-		 * que se muestran alcanzan para rehacer la cuenta.
-		 *
-		 * @param {object} item
-		 * @param {number|string} precio
+		 * La base de un importe antes de descuentos o recargos del cliente.
+		 * Se prefiere la base exacta de la API. Si el carrito cobró otro tramo, se
+		 * reconstruye su base a partir del precio efectivo y el factor de los ajustes.
+		 * @param {object} item Artículo, combo o promoción.
+		 * @param {number|string} precio Precio cobrado en la misma escala que la base.
 		 * @returns {string|null}
 		 */
 		precio_sin_ajustes_de_cliente(item, precio) {
-			let ajustes = this.ajustes_de_cliente(item)
-			if (!ajustes.length) {
+			const ajustes = this.ajustes_de_cliente(item)
+			if (!ajustes.length || precio == null || precio === '') {
 				return null
 			}
-			let mostrado = Number(precio)
-			let factor = this.factor_de_ajustes(ajustes)
-			if (!isFinite(mostrado) || mostrado <= 0 || !(factor > 0)) {
+			const mostrado = Number(precio)
+			if (!Number.isFinite(mostrado) || mostrado < 0) {
 				return null
 			}
-			let original = Math.round(mostrado / factor * 100) / 100
-			/* En centavos, para no comparar flotantes: nunca un tachado igual o menor al precio de
-			   al lado. */
-			if (Math.round(original * 100) <= Math.round(mostrado * 100)) {
+			const factor = this.factor_de_ajustes(ajustes)
+			const original = item.precio_sin_ajustes_de_cliente
+			// El importe exacto puede diferir hasta medio centavo del precio redondeado por la API.
+			if (original != null && original !== '' && Number.isFinite(Number(original))
+				&& Math.abs(Number(original) * factor - mostrado) <= 0.005000001) {
+				return this.price(Number(original))
+			}
+			if (!(factor > 0)) {
 				return null
 			}
-			return this.price(original)
+			return this.price(Math.round(mostrado / factor * 100) / 100)
+		},
+		/**
+		 * Precio de lista de un artículo con ajustes del cliente. Conserva el tramo de lista
+		 * y el recargo web aplicados al precio principal del catálogo.
+		 * @param {object} article Artículo resuelto por la API.
+		 * @returns {string|null}
+		 */
+		precio_de_lista_personalizado(article) {
+			if (!this.ajustes_de_cliente(article).length || !this.puede_ver_precios()) {
+				return null
+			}
+			const original = article.precio_sin_oferta ?? article.precio_sin_ajustes_de_cliente
+			if (original == null || original === '' || !Number.isFinite(Number(original))) {
+				return null
+			}
+			const lista = { ...article, final_price: Number(original) }
+			if (Array.isArray(article.ranges)) {
+				lista.ranges = article.ranges.map(range => ({
+					...range,
+					price: range.precio_sin_ajustes_de_cliente ?? range.price,
+				}))
+			}
+			return this.articlePriceEfectivo(lista)
 		},
 		/**
 		 * La lista de ajustes del comprador logueado, para el desplegable del nombre. Sale de

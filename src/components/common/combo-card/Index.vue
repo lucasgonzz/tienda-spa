@@ -70,9 +70,7 @@
 			v-if="puede_ver_precios()">
 				<!--
 					Los descuentos y recargos del cliente del comprador (decision 2 de Lucas: van
-					sobre todo lo comprable). Mismo renglon que la tarjeta de articulo: badges y el
-					precio de antes tachado, arriba del precio. Con un recargo que domina no hay
-					tachado.
+					sobre todo lo comprable). Usa la misma leyenda de precio de lista que el artículo.
 				-->
 				<span
 				v-if="badges.length"
@@ -85,7 +83,8 @@
 					</b-badge>
 					<span
 					v-if="precio_sin_ajustes"
-					class="combo-card__tachado">
+					class="price__lista">
+						Precio de lista
 						{{ precio_sin_ajustes }}
 					</span>
 				</span>
@@ -648,14 +647,6 @@ export default {
 
 	.combo-card__badge-recargo
 		background-color: #C25E00
-
-	.combo-card__tachado
-		font-size: 12px
-		font-weight: 400
-		line-height: 1.2
-		color: rgba(0, 0, 0, .45)
-		text-decoration: line-through
-		white-space: nowrap
 
 	.combo-card__detalle
 		list-style: none

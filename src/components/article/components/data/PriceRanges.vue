@@ -2,18 +2,16 @@
 	<div
 	v-if="article.ranges">
 		<div
-		class="price-range"
 		v-for="range in article.ranges"
-		v-if="mostrar_precio(range)">
-			<span
-			class="price">
-				{{ price(range.price) }} 
+		v-if="mostrar_precio(range)"
+		:key="range.min">
+			<span v-if="range.precio_sin_ajustes_de_cliente != null" class="price__lista">
+				Precio de lista {{ price(range.precio_sin_ajustes_de_cliente) }}
 			</span>
-			<span
-			class="p-l-10"
-			v-if="range.min && range.min > 1">
-				desde {{ range.min }} unid.
-			</span>
+			<div class="price-range">
+				<span class="price">{{ price(range.price) }}</span>
+				<span v-if="range.min > 1" class="p-l-10">desde {{ range.min }} unid.</span>
+			</div>
 		</div>
 	</div>
 </template>
