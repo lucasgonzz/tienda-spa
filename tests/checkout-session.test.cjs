@@ -498,6 +498,54 @@ for (const cambio of ['comprador', 'comercio', 'cliente', 'logout']) {
 
 // QA3: ready/check/confirmar y observer reales; sólo transporte y navegación sintéticos.
 const BtnIdentificacion = load('components/payment/components/BtnSave.vue').default
+
+test('un cambio tardío del importe de Mercado Pago no repone el carrito de la cuenta anterior', async () => {
+	const { store, vm } = caso()
+	const respuesta = diferida()
+	const avisos = []
+	const llamadas = []
+	store.commit('cart/setCart', { ...vm.cart, precio_web_ajustado: { subtotal: 50 } })
+	vm.cuotas_mp_elegida = null
+	vm.cortar_si_el_guardado_descarto = () => {}
+	vm.$toast = { error(mensaje) { avisos.push(mensaje) } }
+	vm.$api.post = (url, body) => {
+		llamadas.push({ url, esperado: body.subtotal_ajustado_esperado })
+		return respuesta.promise
+	}
+
+	const pendiente = BtnIdentificacion.methods.pagar_con_mercado_pago.call(vm)
+	await turno()
+	assert.deepEqual(llamadas, [{ url: 'mercado-pago/preference', esperado: 50 }])
+	sesionB(store)
+	store.commit('cart/setCart', { id: 99, articles: [], promociones_vinoteca: [] })
+	respuesta.reject({ response: { status: 409, data: {
+		codigo: 'subtotal_ajustado_cambio', cart: { id: 20, articles: [], promociones_vinoteca: [] },
+	} } })
+	await pendiente
+
+	assert.equal(store.state.cart.cart.id, 99)
+	assert.deepEqual(avisos, [])
+})
+
+test('el pedido valida lo que se vio si el primer ajuste apareció al guardar el carrito', async () => {
+	const { store, vm } = caso()
+	const solicitudes = []
+	vm.total_web = 50
+	vm.$toast = { error() {} }
+	vm.cortar_si_el_guardado_descarto = () => {}
+	store._actions['cart/save'] = [() => {
+		store.commit('cart/setCart', { ...vm.cart, total: 75, precio_web_ajustado: { subtotal: 75 } })
+		return Promise.resolve([])
+	}]
+	vm.$api.post = (url, body) => {
+		solicitudes.push({ url, esperado: body.subtotal_ajustado_esperado })
+		return Promise.reject({ response: { status: 409, data: { codigo: 'subtotal_ajustado_cambio' } } })
+	}
+
+	assert.equal(await vm.makeOrder(false, false, true), false)
+	assert.deepEqual(solicitudes, [{ url: '/orders', esperado: 50 }])
+})
+
 function identificacionQA3() {
  const { store, vm } = caso(), requests = [], routes = [], errors = []
  Object.assign(vm, BtnIdentificacion.methods, { procesando: false, captcha_listo: true,

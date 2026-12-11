@@ -54,7 +54,7 @@
 				</div>
 				<div class="last-article__total-row">
 					<span class="last-article__total-label">Total</span>
-					<span class="last-article__total-value">{{ price(total) }}</span>
+					<span class="last-article__total-value">{{ price(cart.precio_web_ajustado ? total_web : total) }}</span>
 				</div>
 			</div>
 
@@ -146,6 +146,10 @@ export default {
 		 * @returns {string}
 		 */
 		line_unit_price() {
+			const recargo = this.recargo_web_del_carrito_ajustado()
+			if (recargo && this.article.pivot?.price != null && this.puede_ver_precios()) {
+				return this.price(this.precio_web_unitario_ajustado(this.article.pivot.price, recargo))
+			}
 			if (this.article.is_combo) {
 				if (!this.puede_ver_precios()) {
 					return null

@@ -547,6 +547,10 @@ export default {
 		 */
 		pagar_con_mercado_pago() {
 			let self = this
+			const sesion = capturar_checkout(this.$store.state)
+			const vigente = () => !self._isDestroyed && !self._isBeingDestroyed && checkout_vigente(self.$store.state, sesion)
+			const subtotal_visto = this.total_web
+			let subtotal_esperado = this.cart?.precio_web_ajustado?.subtotal
 
 			// null (la forma de pago no ofrece cuotas), 'contado' o la cantidad. Se lee ANTES del
 			// guardado y no adentro del .then: `cart/save` toma lo elegido en este mismo instante para
@@ -572,8 +576,12 @@ export default {
 			// cortar_si_el_guardado_descarto, por eso el store no avisa (`avisar_no_disponibles`).
 			return this.$store.dispatch('cart/save', { avisar_no_disponibles: false })
 			.then(function(descartados) {
+				if (!vigente()) return
 				self.cortar_si_el_guardado_descarto(descartados)
 				self.verificar_modo_del_pedido(false)
+				if (subtotal_esperado == null && self.cart?.precio_web_ajustado) {
+					subtotal_esperado = subtotal_visto
+				}
 				let cuerpo = {
 					payment_method: self.cart_payment_method,
 					// Hasta el 14/10/2026 viajaba tambien `cupon`: la tienda ya no tiene cupones. La
@@ -591,6 +599,7 @@ export default {
 					delivery_zone: self.cart.deliver && !self.zona_elegida_a_convenir ? self.cart_delivery_zone : null,
 					articles: self.articles,
 					cart_id: self.cart ? self.cart.id : null,
+					...(subtotal_esperado != null ? { subtotal_ajustado_esperado: subtotal_esperado } : {}),
 				}
 				if (cuotas_elegida === 'contado') {
 					cuerpo.contado = true
@@ -606,6 +615,7 @@ export default {
 				})
 			})
 			.then(function(res) {
+				if (!vigente()) return
 				const init_point = res.data && res.data.init_point ? res.data.init_point : null
 				const preference_id = res.data && res.data.preference_id ? res.data.preference_id : null
 
@@ -616,7 +626,10 @@ export default {
 				}
 
 				// frenar_si_hay_descartes = true: el comprador todavía no pagó, frenar acá es seguro.
-				return self.makeOrder(true, false, true)
+				const pedido = subtotal_esperado == null
+					? self.makeOrder(true, false, true)
+					: self.makeOrder(true, false, true, false, null, subtotal_esperado)
+				return pedido
 				.then(function(ok) {
 					if (ok === false) {
 						// 422 del envio por correo, o freno por articulos no disponibles: ya
@@ -644,6 +657,7 @@ export default {
 				})
 			})
 			.catch(function(err) {
+				if (!vigente()) return
 				// 🔴 El mensaje de la API NO se le muestra al comprador, y no es por prolijidad. Los
 				// dos que puede devolver `MercadoPagoController@preference` son "El comercio no tiene
 				// una cuenta de Mercado Pago conectada" —un problema del NEGOCIO, que el comprador no
@@ -662,6 +676,9 @@ export default {
 					return self.revisar_cuotas_tras_rechazo(cuotas_elegida)
 				}
 				self.procesando = false
+				if (self.manejar_error_subtotal_personalizado(err)) {
+					return
+				}
 				// El `cart/save` del principio descartó artículos no disponibles: el comprador ya
 				// fue avisado (y no es un problema de Mercado Pago).
 				if (self.es_corte_por_articulos_no_disponibles(err)) {

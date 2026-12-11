@@ -86,9 +86,7 @@
 				v-if="precio_original_con_descuentos || badges_de_descuento.length"
 				class="price__linea-descuento">
 					<!--
-						Verde para los descuentos (del articulo y del cliente), ambar para los
-						recargos del cliente (decision 3 de Lucas). Con un recargo que domina no hay
-						tachado: el renglon queda con los badges solos.
+						Verde para los descuentos y ámbar para los recargos del cliente.
 					-->
 					<b-badge
 					v-for="badge in badges_de_descuento"
@@ -97,10 +95,13 @@
 						{{ badge.texto }}
 					</b-badge>
 					<span
-					v-if="precio_original_con_descuentos"
+					v-if="precio_original_con_descuentos && !lista_personalizada"
 					class="price__original-arriba">
 						{{ precio_original_con_descuentos }}
 					</span>
+				</span>
+				<span v-if="lista_personalizada" class="price__lista">
+					Precio de lista {{ lista_personalizada }}
 				</span>
 				{{ articlePriceEfectivo(article) }}
 				<!--
@@ -110,7 +111,7 @@
 					no se renderiza.
 				-->
 				<span
-				v-if="precio_sin_oferta(article)"
+				v-if="!lista_personalizada && precio_sin_oferta(article)"
 				class="price__tachado">
 					{{ precio_sin_oferta(article) }}
 				</span>
@@ -204,6 +205,10 @@ export default {
 		precio_original_con_descuentos() {
 			return this.precio_sin_descuentos(this.article)
 		},
+	/** Precio de lista para las tarjetas personalizadas de este catálogo. */
+	lista_personalizada() {
+		return this.precio_de_lista_personalizado(this.article)
+	},
 		/**
 		 * Los badges del precio: los descuentos del articulo (atados a su tachado) y los ajustes
 		 * del cliente. Ver badges_de_precio() en el mixin.

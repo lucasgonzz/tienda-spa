@@ -70,9 +70,7 @@
 			v-if="puede_ver_precios()">
 				<!--
 					Los descuentos y recargos del cliente del comprador (decision 2 de Lucas: van
-					sobre todo lo comprable). Mismo renglon que la tarjeta de articulo: badges y el
-					precio de antes tachado, arriba del precio. Con un recargo que domina no hay
-					tachado.
+					sobre todo lo comprable). Usa la misma leyenda de precio de lista que el artículo.
 				-->
 				<span
 				v-if="badges.length"
@@ -85,7 +83,8 @@
 					</b-badge>
 					<span
 					v-if="precio_sin_ajustes"
-					class="combo-card__tachado">
+					class="price__lista">
+						Precio de lista
 						{{ precio_sin_ajustes }}
 					</span>
 				</span>
@@ -248,6 +247,12 @@ export default {
 		}
 	},
 	computed: {
+		/** La línea del combo usa el importe unitario con que se compone el total mostrado. */
+		precio_unitario_carrito() {
+			const recargo = this.recargo_web_del_carrito_ajustado()
+			const base = this.combo.pivot.price
+			return recargo ? this.precio_web_unitario_ajustado(base, recargo) : base
+		},
 		combo_class() {
 			let class_ = ''
 			if (this.full_width) {
@@ -357,7 +362,7 @@ export default {
 		 */
 		precio_mostrado() {
 			if (this.en_carrito && this.combo.pivot) {
-				return this.price(this.combo.pivot.price)
+				return this.price(this.precio_unitario_carrito)
 			}
 			return this.price(this.combo.final_price)
 		},
@@ -378,14 +383,15 @@ export default {
 		 */
 		precio_sin_ajustes() {
 			let precio = this.en_carrito && this.combo.pivot ? this.combo.pivot.price : this.combo.final_price
-			return this.precio_sin_ajustes_de_cliente(this.combo, precio)
+			const recargo = this.en_carrito ? this.recargo_web_del_carrito_ajustado() : 0
+			return this.precio_sin_ajustes_de_cliente(this.combo, precio, recargo)
 		},
 		/** Lo que suma la línea del carrito: precio del pivote por la cantidad. */
 		total_de_linea() {
 			if (!this.combo.pivot) {
 				return 0
 			}
-			let precio = Number(this.combo.pivot.price)
+			let precio = Number(this.precio_unitario_carrito)
 			let cantidad = Number(this.combo.pivot.amount)
 			if (!isFinite(precio) || !isFinite(cantidad)) {
 				return 0
@@ -648,14 +654,6 @@ export default {
 
 	.combo-card__badge-recargo
 		background-color: #C25E00
-
-	.combo-card__tachado
-		font-size: 12px
-		font-weight: 400
-		line-height: 1.2
-		color: rgba(0, 0, 0, .45)
-		text-decoration: line-through
-		white-space: nowrap
 
 	.combo-card__detalle
 		list-style: none

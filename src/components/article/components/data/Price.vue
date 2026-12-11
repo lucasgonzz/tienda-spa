@@ -23,10 +23,13 @@
 						oferta personalizada activa, asi que los dos nunca se dibujan juntos.
 					-->
 					<span
-					v-if="precio_original_con_descuentos"
+					v-if="precio_original_con_descuentos && !lista_personalizada"
 					class="precio-ficha__tachado-arriba">
 						{{ precio_original_con_descuentos }}
 					</span>
+				<span v-if="lista_personalizada" class="price__lista">
+					Precio de lista {{ lista_personalizada }}
+				</span>
 					<span class="precio-ficha__valor">
 						{{ precio_mostrado }}
 					</span>
@@ -37,7 +40,7 @@
 						esta la regla de no tachar nunca un importe igual al de al lado.
 					-->
 					<span
-					v-if="precio_tachado"
+					v-if="precio_tachado && !lista_personalizada"
 					class="precio-ficha__tachado">
 						{{ precio_tachado }}
 					</span>
@@ -81,6 +84,10 @@ export default {
 	computed: {
 		article_to_show() {
 			return this.$store.state.articles.article_to_show
+		},
+		/** Precio de lista del artículo antes de los ajustes del comprador. */
+		lista_personalizada() {
+			return this.precio_de_lista_personalizado(this.article_to_show)
 		},
 		/**
 		 * La cantidad que el comprador tiene elegida AHORA en la ficha.

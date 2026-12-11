@@ -98,6 +98,17 @@ test('carrito persistido (cart.total "380101.08" del servidor): conserva total *
 	cerca(vm.total_web, 399106.134, 'total_web persistido')
 })
 
+test('carrito personalizado usa el subtotal web de los unitarios que se guardan y cobran', () => {
+	const vm = vm_mixin(store_checkout({ recargo: 7.5, carrito: {
+		total: '270.15',
+		precio_web_ajustado: { subtotal: 290.4, recargo: 7.5 },
+		articles: [{ id: 1, pivot: { amount: 3, price: 90.05 } }],
+	} }))
+
+	assert.equal(vm.total_web, 290.4)
+	assert.equal(vm.total_final, 290.4)
+})
+
 test('carrito persistido mixto (cart.total con artículo, promo y combo): todo el total lleva el recargo, sin cambio', () => {
 	const vm = vm_mixin(store_checkout({ carrito: {
 		total: '170000.00',
