@@ -203,6 +203,7 @@
  */
 import cart from '@/mixins/cart'
 import CartAmountStepper from '@/components/cart/components/CartAmountStepper'
+import { agregar_al_carrito } from '@/utils/meta_pixel'
 import {
 	imagenes_de_tarjeta,
 	tope_de_stock_del_combo,
@@ -460,6 +461,11 @@ export default {
 				price: Number(this.combo.final_price),
 			}
 			this.$store.commit('cart/addItem', this.combo)
+			/*
+			 * AddToCart del pixel de Meta (fbq + rele con el mismo event_id). El combo no es un articulo del catalogo:
+			 * va como combo (sin content_ids) y con el importe de la linea, el mismo del pivote local.
+			 */
+			agregar_al_carrito(this.combo, this.combo.pivot.price * cantidad, true)
 
 			if (this.authenticated) {
 				let self = this

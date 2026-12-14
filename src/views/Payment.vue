@@ -93,6 +93,7 @@ import DireccionEnvio from '@/components/payment/components/DireccionEnvio'
 import Description from '@/components/payment/components/Description'
 import DireccionDeEntrega from '@/components/payment/components/DireccionDeEntrega'
 import { trackear, TIPOS_EVENTO } from '@/utils/tracking'
+import { iniciar_compra, total_de_carrito } from '@/utils/meta_pixel'
 import { direcciones_activas } from '@/helpers/direcciones'
 import { carrito_a_consultar } from '@/helpers/consultas_de_stock'
 /**
@@ -139,6 +140,8 @@ export default {
 		/* El comprador entró a confirmar la compra. El par con checkout_complete es lo que
 		   deja medir el abandono del checkout. */
 		trackear(TIPOS_EVENTO.CHECKOUT_INICIO)
+		/* InitiateCheckout del pixel de Meta (fbq + rele con el mismo event_id), con el total del carrito. */
+		iniciar_compra(total_de_carrito(this.$store.state.cart.cart))
 	},
 	mounted() {
 		// El encabezado ya existe y la navegación fue confirmada. No enfocamos un input:

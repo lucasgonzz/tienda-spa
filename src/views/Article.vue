@@ -83,6 +83,7 @@ import Categories from '@/components/categories/components/Categories'
 import Platelets from '@/components/home/components/platelets/Index'
 import articles from '@/mixins/articles'
 import { abrir_vista_de_producto, cerrar_vista } from '@/utils/tracking'
+import { vista_de_producto } from '@/utils/meta_pixel'
 import { seo_servidor } from '@/utils/seo_servidor'
 import { env } from '@/runtime_config'
 import { segmento_de_ficha } from '@/helpers/segmento_ficha'
@@ -416,6 +417,8 @@ export default {
 			 * del fetch por slug), así que alcanza con engancharlo acá.
 			 */
 			abrir_vista_de_producto(this.article)
+			/* ViewContent del pixel de Meta (fbq + rele con el mismo event_id). No hace nada con el pixel apagado. */
+			vista_de_producto(this.article)
 		},
 		restaurar_carrito_al_cargar() {
 			if (!this.restauracion_carrito_pendiente) {

@@ -43,6 +43,7 @@ import router from './router'
 import { limpiar_head_del_servidor, soltar_ld_del_servidor } from '@/utils/seo_servidor'
 import store from './store'
 import { instalar_interceptor_actualizando } from '@/utils/tienda_actualizando'
+import { iniciar_pixel } from '@/utils/meta_pixel'
 
 // Notifications
 import VueToast from 'vue-toast-notification'
@@ -134,6 +135,13 @@ store.dispatch('commerce/getCommerce')
 	 * detalle, en src/utils/seo_servidor.js.
 	 */
 	limpiar_head_del_servidor()
+	/*
+	 * Píxel de Meta (mision meta-campanas-agente, E2): con el comercio ya cargado se decide si hay que
+	 * iniciarlo (el comercio prendio "Mandar eventos a Meta" y cargo un pixel valido). Sin eso no hace nada: ni
+	 * script de Facebook ni pedidos. Nunca lanza.
+	 */
+	const comercio_cargado = store.state.commerce.commerce
+	iniciar_pixel(comercio_cargado && comercio_cargado.online_configuration)
 	router.afterEach((to, from) => {
 		/* from.matched vacio = la navegacion inicial (incluido el redirect de / a la home). */
 		if (from.matched.length && from.path !== to.path) {

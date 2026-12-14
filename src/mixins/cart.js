@@ -2,6 +2,7 @@ import { marcar_intento_incierto, olvidar_intento } from '@/utils/brick_de_tarje
 import { consumir_token_captcha } from '@/store/cart'
 import { capturar_checkout, captura_reset_checkout, checkout_vigente, cerrar_invitado_checkout } from '@/store/checkout_session'
 import { trackear, TIPOS_EVENTO, enviar_cola } from '@/utils/tracking'
+import { compra, datos_de_atribucion } from '@/utils/meta_pixel'
 import { firma_de_lineas, lineas_del_carrito, articulos_no_disponibles, avisar_articulos_no_disponibles, carrito_sin_lineas, escapar_html, cuotas_ofrecidas, metodo_de_la_lista, cuota_elegida_efectiva } from '@/store/cart'
 import { env } from '@/runtime_config'
 import { direcciones_activas, zona_a_convenir, linea_de_direccion, codigo_postal_para_cotizar, mismo_codigo_postal } from '@/helpers/direcciones'
@@ -1086,6 +1087,12 @@ export default {
 					subtotal_esperado = subtotal_visto
 				}
 				const datos_consulta = aceptar_consulta_stock ? { aceptar_consulta_stock: true } : {}
+				/*
+				 * Campo opcional `meta` (fbp, fbc, event_source_url) para que el Purchase del servidor hacia la API de
+				 * conversiones de Meta salga con la atribucion del navegador. Vacio con el pixel apagado: el POST es el de
+				 * siempre. Una tienda-api vieja ignora el campo.
+				 */
+				const atribucion_meta = datos_de_atribucion()
 				resumen_enviado = {
 					cart_id: self.cart.id, total: self.total,
 					payment_id: self.cart.payment_id, payment_status: self.cart.payment_status,
@@ -1097,6 +1104,7 @@ export default {
 					...(cobro_con_tarjeta || {}),
 					...(captcha_token ? { captcha_token } : {}),
 					...datos_consulta,
+					...(Object.keys(atribucion_meta).length ? { meta: atribucion_meta } : {}),
 					...(subtotal_esperado != null ? { subtotal_ajustado_esperado: subtotal_esperado } : {}),
 					commerce_id 	: env('VUE_APP_COMMERCE_ID'),
 					cart_id         : self.cart.id,
@@ -1139,6 +1147,15 @@ export default {
 					const pedido = !from_mercadopago && self.$store.state.orders.order
 					trackear(TIPOS_EVENTO.CHECKOUT_COMPLETO, { order_id: order_id || (pedido && pedido.id) || null, amount: total })
 					enviar_cola()
+					/*
+					 * Purchase del pixel de Meta (solo fbq, event_id `cc-pedido-<id>`, el mismo que manda el servidor). Con
+					 * Checkout Pro (`from_mercadopago`) el pedido nace ANTES de pagar: no hay compra todavia y el Purchase lo
+					 * manda el servidor cuando el pago se aprueba. El total es el del pedido del servidor si ya llego.
+					 */
+					if (!from_mercadopago) {
+						const id_de_pedido = order_id || (pedido && pedido.id) || null
+						compra(id_de_pedido, pedido && pedido.total != null ? pedido.total : total)
+					}
 				}
 				if (from_mercadopago) {
 					trackear_pedido()

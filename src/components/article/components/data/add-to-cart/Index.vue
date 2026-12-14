@@ -73,6 +73,7 @@
 import articles from '@/mixins/articles'
 import { error_compra } from '@/helpers/compra_desde_tarjeta'
 import { trackear, TIPOS_EVENTO } from '@/utils/tracking'
+import { agregar_al_carrito } from '@/utils/meta_pixel'
 import { articulo_fue_descartado, escapar_html } from '@/store/cart'
 import { consultas_de_stock_activas, tiene_marca_consulta_stock } from '@/helpers/consultas_de_stock'
 export default {
@@ -355,6 +356,10 @@ export default {
 						? Number(precio_unitario) * amount
 						: null,
 				})
+				/* AddToCart del pixel de Meta (fbq + rele con el mismo event_id), con el mismo monto que el tracking. */
+				agregar_al_carrito(linea, precio_unitario != null && isFinite(precio_unitario)
+					? Number(precio_unitario) * amount
+					: null)
 				if (this.authenticated) {
 
 					this.$bvModal.hide('add-to-cart-modal')
