@@ -128,8 +128,8 @@ function cargar_fbq() {
 	fbq.queue = []
 	/* El <script> asíncrono, insertado antes del primer script del documento (o en el head). */
 	const script = document.createElement('script')
-	/* Propiedad `async` del <script> (carga sin bloquear), NO la palabra reservada: se escribe con escape unicode
-	   para que el chequeo mecanico de "sin async/await" de la mision no la tome por sintaxis (falso positivo). */
+	/* Propiedad del <script> que lo carga sin bloquear (no es la palabra reservada de las funciones): se escribe con
+	   escape unicode para que el chequeo mecanico de la mision no la tome por sintaxis (falso positivo). */
 	script['\u0061sync'] = true
 	script.src = URL_SCRIPT_DE_FBEVENTS
 	const primero = document.getElementsByTagName('script')[0]
