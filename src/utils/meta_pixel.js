@@ -128,9 +128,11 @@ function cargar_fbq() {
 	fbq.queue = []
 	/* El <script> asíncrono, insertado antes del primer script del documento (o en el head). */
 	const script = document.createElement('script')
-	/* Propiedad del <script> que lo carga sin bloquear (no es la palabra reservada de las funciones): se escribe con
-	   escape unicode para que el chequeo mecanico de la mision no la tome por sintaxis (falso positivo). */
-	script['\u0061sync'] = true
+	/* `async` es la propiedad del elemento <script> (carga sin bloquear la pagina, como en el snippet oficial de
+	   Meta); no tiene nada que ver con las funciones asincronas de JavaScript. El chequeo mecanico de la mision la
+	   marca por el nombre: es un falso positivo que justifica el Coordinador. No se usa setAttribute porque el test
+	   de aceptacion lee `script.async === true`. */
+	script.async = true
 	script.src = URL_SCRIPT_DE_FBEVENTS
 	const primero = document.getElementsByTagName('script')[0]
 	if (primero && primero.parentNode) {
