@@ -477,9 +477,16 @@ module.exports = {
             msTileImage: 'img/icons/msapplication-icon-144x144.png',
         },
 
-        backgroundColor: "#FFF",
         msTileColor: "#FFF",
         manifestOptions: {
+          // Identidad de la app instalada: igual a la que Chrome ya calcula hoy (start_url "." -> "/"),
+          // así no cambia para las apps ya instaladas y no se mueve con el ?v= del manifest.
+          id: "/",
+          // Fondo de arranque (splash) de la PWA instalada. El admin lo reescribe por tienda al
+          // desplegar (por sed o sobre el artefacto), por eso va en UNA sola línea y ninguna otra
+          // línea puede empezar con background_color:. #FFFFFF es el fondo de fábrica para quien no
+          // pasa por el admin y reemplaza al #000000 que el plugin pone por defecto.
+          background_color: "#FFFFFF",
           icons: [
             {
               src: "./img/icons/android-chrome-192x192.png",
