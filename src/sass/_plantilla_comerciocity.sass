@@ -229,6 +229,23 @@
 			height: auto !important
 			aspect-ratio: 1 / 1
 
+	// Variante «foto completa» (misión soporte-t234-m72, ticket #234). Es ADITIVA: no modifica la regla base
+	// de `object-fit: cover` (decisión de Lucas del 10/9). Se activa sólo cuando la grilla principal de
+	// `articles-list/Index.vue` lleva la clase `cont-models--foto-completa` (opción por comercio, resultados de
+	// búsqueda y listado de Productos). Encaja y centra la foto entera dentro del mismo recuadro 1:1, sin
+	// tocar tamaños, bordes ni proporción: sólo cambia el encuadre, el fondo del margen y el zoom del hover.
+	.cont-models--foto-completa
+		.article-card
+			// Fondo blanco: el margen que deja `contain` se funde con las fotos de catálogo de fondo blanco.
+			.cont-images
+				background: var(--cc-surface)
+				.vue-load-image img
+					object-fit: contain
+					object-position: center
+			// Sin zoom en hover: `scale(1.05)` recortaría los bordes de una foto apaisada.
+			&:hover .cont-images img
+				transform: none
+
 	// ── Títulos de sección ──────────────────────────────────────────────────────────────────
 	// 🔴 Acotados a `#articles-list` a propósito, y no `.plantilla-comerciocity .title` a secas:
 	// `TitleJumbotron.vue` usa la MISMA clase `.title` para el bloque de texto que va encima del
