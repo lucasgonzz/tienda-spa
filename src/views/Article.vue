@@ -204,12 +204,15 @@ export default {
 			 */
 			/* Canal nuevo: manda su HTML; si está vacío a propósito va la genérica, sin filas viejas. */
 			let canal = descripcion_del_canal(this.article)
+			// Localidad del comercio (misión tienda-seo-ia): sólo suma a las descripciones genéricas, y
+			// sin ciudad cargada queda '' y el texto es idéntico al de antes.
+			let localidad = this.seo_localidad()
 			if (canal.modo !== 'filas') {
 				let texto_canal = this.seo_texto_plano(canal.html)
 				if (texto_canal) {
 					return this.seo_recortar(texto_canal)
 				}
-				return this.seo_recortar(this.article.name + ' en ' + this.commerce.company_name + '. ' + this.seo_sufijo_compra())
+				return this.seo_recortar(this.article.name + ' en ' + this.commerce.company_name + (localidad ? ', ' + localidad : '') + '. ' + this.seo_sufijo_compra())
 			}
 			let partes = []
 			if (Array.isArray(this.article.descriptions)) {
@@ -236,7 +239,7 @@ export default {
 			if (texto) {
 				return this.seo_recortar(texto)
 			}
-			let descripcion = this.article.name + ' en ' + this.commerce.company_name
+			let descripcion = this.article.name + ' en ' + this.commerce.company_name + (localidad ? ', ' + localidad : '')
 			let precio = this.seo_precio_numerico
 			if (precio !== null) {
 				descripcion += ', a ' + this.price(precio)

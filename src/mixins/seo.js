@@ -1,5 +1,6 @@
 import { env } from '@/runtime_config'
 import { segmento_de_ficha } from '@/helpers/segmento_ficha'
+import { localidad_del_comercio } from '@/helpers/localidad_comercio'
 /*
 |--------------------------------------------------------------------------
 | SEO (mision seo-tiendas, 23/9/2026)
@@ -101,6 +102,14 @@ export default {
 		 */
 		seo_sufijo_compra() {
 			return SUFIJO_COMPRA
+		},
+		/**
+		 * Localidad del comercio ("Córdoba" o "Villa Carlos Paz, Córdoba") para las descripciones por
+		 * defecto; '' si no hay ciudad cargada (misión tienda-seo-ia, misma regla que tienda-api).
+		 * @returns {string}
+		 */
+		seo_localidad() {
+			return localidad_del_comercio(this.commerce)
 		},
 		/**
 		 * Si el precio de un articulo se le muestra a un visitante ANONIMO (lo que ve Google).

@@ -203,6 +203,9 @@ export default {
 			let origen = this.seo_origen()
 			let categoria = this.$route.params.category ? String(this.$route.params.category).toLowerCase() : ''
 			let sub = this.$route.params.sub_category ? String(this.$route.params.sub_category).toLowerCase() : ''
+			// Localidad del comercio (misión tienda-seo-ia): '' si no hay ciudad cargada; entonces los
+			// textos quedan idénticos a los de antes.
+			let localidad = this.seo_localidad()
 
 			if (!categoria || categoria == 'ultimos-ingresados') {
 				let top = this.$store.state.categories.categories
@@ -211,7 +214,7 @@ export default {
 					.sort((a, b) => Number(b.articles_count) - Number(a.articles_count))
 					.slice(0, 5)
 					.map(model => model.name)
-				let descripcion = comercio + ': tienda online. '
+				let descripcion = comercio + ': tienda online' + (localidad ? ' en ' + localidad : '') + '. '
 				if (top.length) {
 					descripcion += top.join(', ') + '. '
 				}
@@ -248,9 +251,9 @@ export default {
 			// Mientras no cargaron las categorias/marcas (o si el nombre no existe) no hay nombre:
 			// titulo y descripcion de la portada, la canonica igual sale de la ruta.
 			let nombre = modelo ? modelo.name : null
-			let descripcion = comercio + ': tienda online. ' + this.seo_sufijo_compra()
+			let descripcion = comercio + ': tienda online' + (localidad ? ' en ' + localidad : '') + '. ' + this.seo_sufijo_compra()
 			if (nombre) {
-				descripcion = nombre + ' en ' + comercio
+				descripcion = nombre + ' en ' + comercio + (localidad ? ', ' + localidad : '')
 				if (modelo.articles_count !== undefined && modelo.articles_count !== null) {
 					descripcion += ': ' + Number(modelo.articles_count) + ' productos.'
 				} else {
