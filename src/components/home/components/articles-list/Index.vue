@@ -63,6 +63,7 @@ id="articles-list">
 		</p>
 		<div
 		class="cont-models"
+		:class="{ 'cont-models--foto-completa': mostrar_foto_completa }"
 		v-if="articles.length">
 
 			<article-card
@@ -225,6 +226,20 @@ export default {
 				return this.commerce.online_configuration
 			}
 			return {}
+		},
+		/**
+		 * Indica si la grilla principal debe mostrar la foto completa en cada tarjeta
+		 * (mision soporte-t234-m72, ticket #234).
+		 * Solo es true cuando el comercio prendio `mostrar_foto_completa_en_tarjetas`
+		 * (un valor ausente, null o 0 cuenta como apagado) Y la grilla es un listado de
+		 * resultados de busqueda o de Productos (categoria, subcategoria, marca, bodega,
+		 * cepa o vehiculo elegido). La portada sin filtro ("Ultimos ingresos") no se marca.
+		 * @returns {boolean}
+		 */
+		mostrar_foto_completa() {
+			return this.flag_activo(this.online_configuration.mostrar_foto_completa_en_tarjetas)
+				&& !!(this.is_from_search || this.active_vehicle || this.selected_category || this.selected_sub_category
+					|| this.selected_brand || this.selected_bodega || this.selected_cepa)
 		},
 		is_from_categories() {
 			return this.selected_category || this.selected_sub_category || this.selected_brand
