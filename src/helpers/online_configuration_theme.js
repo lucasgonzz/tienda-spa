@@ -393,4 +393,29 @@ export function apply_online_configuration_theme(online_configuration) {
 	document.documentElement.style.setProperty('--buy-box-button-text-color', buy_box_button_colors.text_color)
 	document.documentElement.style.setProperty('--breadcrumb-text-color', breadcrumb_text_color)
 	document.documentElement.style.setProperty('--auth-link-color', auth_link_color)
+
+	/* La barra del navegador / de la PWA instalada acompaña al color primario de la tienda. */
+	apply_theme_color_meta(primary_color)
+}
+
+/**
+ * Actualiza en runtime el meta theme-color (barra de estado y de título de la PWA) con el color
+ * primario de la tienda. El valor inicial lo deja el admin al desplegar; esto lo mantiene al día
+ * si el comercio cambia sus colores después.
+ *
+ * Es defensivo: no hace nada si no hay document.querySelector (los tests pasan un document falso) o
+ * si el meta no existe, y nunca crea el meta.
+ *
+ * @param {string} primary_color hex ya normalizado
+ * @returns {void}
+ */
+export function apply_theme_color_meta(primary_color) {
+	/* Sin DOM completo (tests, SSR) no hay nada que actualizar. */
+	if (typeof document == 'undefined' || typeof document.querySelector != 'function') {
+		return
+	}
+	let theme_color_meta = document.querySelector('meta[name="theme-color"]')
+	if (theme_color_meta) {
+		theme_color_meta.content = normalize_hex_color(primary_color, default_theme_colors.primary_color)
+	}
 }
