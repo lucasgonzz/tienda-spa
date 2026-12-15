@@ -93,16 +93,50 @@ export default {
 }
 </script>
 <style lang="sass" scoped>
+/* «Mis vehículos»: mismo lenguaje visual que el selector (radio 12px, anillo de foco con el color primario). */
 .saved-vehicle-picker
 	display: flex
 	flex-wrap: wrap
 	align-items: flex-end
-	gap: .25rem .75rem
+	gap: .5rem 1rem
+	padding-top: .75rem
+	border-top: 1px solid rgba(0, 0, 0, .08)
 
 	&__label
+		display: flex
+		flex-direction: column
+		gap: .3rem
 		flex: 1 1 16rem
 		max-width: 28rem
+		min-width: 0
+		font-size: .8125rem
+		font-weight: 600
+		color: #4a5560
+
+		.custom-select
+			width: 100%
+			height: 48px
+			border: 1px solid #d5dae0
+			border-radius: 12px
+			font-size: 1rem
+			font-weight: 400
+			color: #1b1f23
+
+			&:focus
+				border-color: var(--primary-color, #d9363e)
+				box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary-color, #d9363e) 22%, transparent)
 
 	&__manage
+		min-height: 40px
 		padding-left: 0
+		font-weight: 600
+		color: var(--primary-color, #d9363e)
+
+		&:focus-visible
+			outline: 3px solid color-mix(in srgb, var(--primary-color, #d9363e) 40%, transparent)
+			outline-offset: 2px
+
+	@media (max-width: 479px)
+		&__label
+			max-width: none
 </style>

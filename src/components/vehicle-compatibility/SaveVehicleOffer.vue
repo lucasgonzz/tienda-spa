@@ -80,18 +80,37 @@ export default {
 }
 </script>
 <style lang="sass" scoped>
+/* Oferta de guardar el vehículo: bloque tintado con el color primario, a tono con la tarjeta. */
 .save-vehicle-offer
 	display: flex
 	flex-wrap: wrap
 	align-items: center
 	justify-content: space-between
-	gap: .5rem .75rem
-	padding: .75rem
-	border-radius: .5rem
-	background-color: rgba(0, 0, 0, .04)
+	gap: .75rem 1rem
+	padding: .875rem 1rem
+	border-radius: 12px
+	background-color: color-mix(in srgb, var(--primary-color, #d9363e) 7%, #fff)
+	border: 1px solid color-mix(in srgb, var(--primary-color, #d9363e) 18%, #fff)
+	font-size: .9375rem
+
+	&__text
+		flex: 1 1 16rem
+		min-width: 0
 
 	&__actions
 		display: flex
 		flex-wrap: wrap
 		gap: .5rem
+
+		.btn
+			min-height: 40px
+			border-radius: 999px
+			font-weight: 600
+
+	@media (max-width: 479px)
+		&__actions
+			width: 100%
+
+			.btn
+				flex: 1 1 0
 </style>
