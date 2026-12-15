@@ -15,6 +15,8 @@ const saberPath = 'src/components/article/components/data/SaberDelProducto.vue'
 const paymentPath = 'src/views/Payment.vue'
 const cache = new Map()
 const tracking = { trackear() {}, TIPOS_EVENTO: {} }
+// Doble del píxel de Meta: funciones no-op; total_de_carrito devuelve 0.
+const meta_pixel = { iniciar_compra() {}, total_de_carrito() { return 0 } }
 function load(file) {
  if (cache.has(file)) return cache.get(file)
  const source = process.env.CC_TEST_BASE_REF
@@ -30,6 +32,7 @@ function load(file) {
   if (name === 'vue-router') return VueRouter
   if (name === 'vue-router-back-button') return { install() {} }
   if (name === '@/utils/tracking') return tracking
+  if (name === '@/utils/meta_pixel') return meta_pixel
   if (name === '@/helpers/descripcion_articulo') return load('src/helpers/descripcion_articulo.js')
   if (name === '@/helpers/direcciones') return { direcciones_activas() { return false } }
   if (name === '@/helpers/consultas_de_stock') return { carrito_a_consultar() { return false } }

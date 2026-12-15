@@ -187,6 +187,8 @@ function vistaPayment() {
 	const mod = { exports: {} }
 	new Function('require', 'module', 'exports', code)(name => {
 		if (name === '@/utils/tracking') return { trackear() {}, TIPOS_EVENTO: {} }
+		// Doble del píxel de Meta: funciones no-op; total_de_carrito devuelve 0.
+		if (name === '@/utils/meta_pixel') return { iniciar_compra() {}, total_de_carrito() { return 0 } }
 		if (name.startsWith('@/helpers/')) return load(name.slice(2))
 		return { render: h => h('div') }
 	}, mod, mod.exports)
