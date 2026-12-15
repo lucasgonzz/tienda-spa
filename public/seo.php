@@ -52,6 +52,8 @@ define('SEO_COMMERCE_ID', '__VUE_APP_COMMERCE_ID__');
 
 define('SEO_TTL_PAGINA', 15 * 60);
 define('SEO_TTL_SITEMAP', 6 * 60 * 60);
+// Rutas de texto para asistentes de IA y Merchant Center (llms.txt, llms-full.txt, feed): 1 hora.
+define('SEO_TTL_TEXTO', 60 * 60);
 
 /**
  * Rutas privadas o funcionales: no se indexan (la API igual les responde noindex,follow).
@@ -548,16 +550,57 @@ function seo_aplicar_nombre_del_sitio($html)
     return is_string($nuevo) ? $nuevo : $html;
 }
 
-function seo_responder_robots($host)
+/**
+ * Rastreadores de buscadores con IA y de entrenamiento que el robots.txt nombra de forma explicita
+ * (mision tienda-seo-ia). Van en el MISMO grupo que `User-agent: *`, en este orden, para que un bot
+ * que busca su propio nombre lo encuentre y lea las mismas reglas que todos.
+ * Es la misma lista que public/robots.txt.
+ *
+ * @return array Lista de nombres de User-agent.
+ */
+function seo_bots_de_ia()
 {
-    $lineas = array('User-agent: *', 'Allow: /');
+    return array(
+        'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'Claude-User',
+        'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'Bingbot', 'CCBot',
+    );
+}
+
+/**
+ * Arma el texto del robots.txt: un unico grupo (`User-agent: *` + bots de IA + Allow + Disallow) y,
+ * si se conoce el host, la linea Sitemap y el comentario que apunta a /llms.txt.
+ *
+ * @param string $host Host de la tienda ('' si no se pudo determinar).
+ * @return string Contenido completo, terminado en salto de linea.
+ */
+function seo_robots_texto($host)
+{
+    // Un solo grupo: todos los User-agent juntos, sin lineas vacias, antes de Allow/Disallow.
+    $lineas = array('User-agent: *');
+    foreach (seo_bots_de_ia() as $bot) {
+        $lineas[] = 'User-agent: ' . $bot;
+    }
+    $lineas[] = 'Allow: /';
     foreach (seo_rutas_privadas() as $ruta) {
         $lineas[] = 'Disallow: ' . $ruta;
     }
     if ($host !== '') {
         $lineas[] = '';
         $lineas[] = 'Sitemap: https://' . $host . '/sitemap.xml';
+        $lineas[] = '# Guía para asistentes de IA: https://' . $host . '/llms.txt';
     }
+    return implode("\n", $lineas) . "\n";
+}
+
+/**
+ * Responde /robots.txt y corta la ejecucion.
+ *
+ * @param string $host Host de la tienda.
+ * @return void
+ */
+function seo_responder_robots($host)
+{
+    $texto = seo_robots_texto($host);
     while (ob_get_level() > 0) {
         ob_end_clean();
     }
@@ -565,7 +608,131 @@ function seo_responder_robots($host)
     header('Content-Type: text/plain; charset=utf-8');
     header('Cache-Control: public, max-age=3600');
     if (!seo_es_head()) {
-        echo implode("\n", $lineas) . "\n";
+        echo $texto;
+    }
+    exit;
+}
+
+/**
+ * Rutas de texto que arma tienda-api y seo.php solo transporta (mision tienda-seo-ia).
+ * Clave: ruta publica. Valor: array(endpoint de /api/seo/<endpoint>/{commerce_id}, Content-Type de la
+ * respuesta, tipo de validacion de seo_texto_valido()).
+ *
+ * @return array
+ */
+function seo_rutas_de_texto()
+{
+    return array(
+        '/llms.txt' => array('llms', 'text/plain; charset=utf-8', 'llms'),
+        '/llms-full.txt' => array('llms-full', 'text/plain; charset=utf-8', 'llms'),
+        '/feed/google.xml' => array('feed-google', 'application/xml; charset=UTF-8', 'feed'),
+    );
+}
+
+/**
+ * Dice si lo que contesto la API sirve como cuerpo de una ruta de texto. Es la defensa contra una API
+ * que contesta 200 con el index.html (un soft-404) o con otra cosa.
+ *   - llms: sin BOM empieza con "# ", no trae `<html` en el primer KB y pesa hasta 8 MB.
+ *   - feed: trae `<rss` y `xmlns:g=` en los primeros 2 KB.
+ *
+ * @param string $tipo 'llms' o 'feed'.
+ * @param string $cuerpo Cuerpo recibido.
+ * @return bool true si es valido.
+ */
+function seo_texto_valido($tipo, $cuerpo)
+{
+    if (!is_string($cuerpo) || $cuerpo === '') {
+        return false;
+    }
+    if ($tipo === 'llms') {
+        // Un BOM UTF-8 delante no invalida el texto.
+        $sin_bom = strncmp($cuerpo, "\xEF\xBB\xBF", 3) === 0 ? substr($cuerpo, 3) : $cuerpo;
+        if (strncmp($sin_bom, '# ', 2) !== 0 || strlen($cuerpo) > 8 * 1024 * 1024) {
+            return false;
+        }
+        return stripos(substr($sin_bom, 0, 1024), '<html') === false;
+    }
+    if ($tipo === 'feed') {
+        $inicio = substr($cuerpo, 0, 2048);
+        return strpos($inicio, '<rss') !== false && strpos($inicio, 'xmlns:g=') !== false;
+    }
+    return false;
+}
+
+/**
+ * Responde 404 en texto plano y corta. Es lo que se contesta cuando la API no puede armar la ruta de
+ * texto (API vieja, caida o respuesta invalida) y no hay cache: nunca el index con 200, que seria un
+ * soft-404 con extension .txt. El resto de la tienda no se entera.
+ *
+ * @return void
+ */
+function seo_responder_texto_no_disponible()
+{
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    http_response_code(404);
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Cache-Control: no-cache');
+    if (!seo_es_head()) {
+        echo "No disponible.\n";
+    }
+    exit;
+}
+
+/**
+ * Sirve /llms.txt, /llms-full.txt o /feed/google.xml con el contenido que arma tienda-api.
+ * Cache de una hora por host y ruta; si la API falla se sirve la cache vencida; sin cache, 404.
+ *
+ * @param string $host Host de la tienda.
+ * @param string $ruta Ruta publica (clave de seo_rutas_de_texto()).
+ * @return void
+ */
+function seo_responder_texto_de_api($host, $ruta)
+{
+    $rutas = seo_rutas_de_texto();
+    $api = seo_api_url();
+    $commerce_id = seo_commerce_id();
+    if (!isset($rutas[$ruta]) || $api === null || $commerce_id === null || $host === '') {
+        seo_responder_texto_no_disponible();
+    }
+    $endpoint = $rutas[$ruta][0];
+    $tipo_contenido = $rutas[$ruta][1];
+    $tipo_validacion = $rutas[$ruta][2];
+
+    $dir = seo_dir_cache($host);
+    $archivo = $dir !== null ? $dir . DIRECTORY_SEPARATOR . md5($ruta) . '.txt' : null;
+
+    // Cuerpo a servir (null = todavia no hay).
+    $cuerpo = null;
+    $cache = seo_cache_leer($archivo, SEO_TTL_TEXTO);
+    if ($cache !== null && $cache['fresca']) {
+        $cuerpo = $cache['datos'];
+    } else {
+        $url = $api . '/api/seo/' . $endpoint . '/' . rawurlencode($commerce_id) . '?' . http_build_query(array('sitio' => 'https://' . $host));
+        // El catalogo completo puede tardar: se le da mas tiempo que a una pagina.
+        $respuesta = seo_http_get($url, 2, 20);
+        if ($respuesta !== null && $respuesta[0] === 200 && seo_texto_valido($tipo_validacion, $respuesta[1])) {
+            $cuerpo = $respuesta[1];
+            seo_cache_escribir($archivo, $cuerpo);
+        } elseif ($cache !== null) {
+            // La API no pudo (o contesto cualquier cosa): la cache vencida es mejor que nada.
+            $cuerpo = $cache['datos'];
+        }
+    }
+    if ($cuerpo === null) {
+        seo_responder_texto_no_disponible();
+    }
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    http_response_code(200);
+    header('Content-Type: ' . $tipo_contenido);
+    header('Cache-Control: public, max-age=3600');
+    // Son para maquinas: que no compitan en los resultados como paginas.
+    header('X-Robots-Tag: noindex');
+    if (!seo_es_head()) {
+        echo $cuerpo;
     }
     exit;
 }
@@ -649,6 +816,14 @@ function seo_principal()
     }
 
     $metodo = isset($_SERVER['REQUEST_METHOD']) ? strtoupper($_SERVER['REQUEST_METHOD']) : 'GET';
+
+    // /llms.txt, /llms-full.txt y /feed/google.xml: van ANTES del filtro de extensiones de abajo
+    // (que las tomaria por archivos estaticos y devolveria el index).
+    $rutas_de_texto = seo_rutas_de_texto();
+    if (isset($rutas_de_texto[$ruta]) && ($metodo === 'GET' || $metodo === 'HEAD')) {
+        seo_responder_texto_de_api($host, $ruta);
+    }
+
     if ($metodo !== 'GET' && $metodo !== 'HEAD') {
         seo_fallback();
     }

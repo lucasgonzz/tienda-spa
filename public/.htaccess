@@ -34,7 +34,9 @@
   RewriteBase /
   RewriteRule ^(seo\.php|index\.html)$ - [L]
   RewriteRule ^$ /seo.php [L]
-  RewriteRule ^(robots\.txt|sitemap\.xml)$ /seo.php [L]
+  # Rutas que arma la capa SEO (robots, sitemap, llms.txt para asistentes de IA y feed de Merchant
+  # Center): explicitas para que mande seo.php aunque alguien suba un archivo con ese nombre.
+  RewriteRule ^(robots\.txt|sitemap\.xml|llms\.txt|llms-full\.txt|feed/google\.xml)$ /seo.php [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule . /seo.php [L]
