@@ -32,6 +32,13 @@
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
+  # Un solo dominio para Google: antes la tienda respondia 200 en www.<dominio> y en <dominio> y cada
+  # una se declaraba canonica, asi que Google la repartia en dos sitios. Cualquier host que empiece
+  # con www. se redirige 301 al mismo host sin www, en https, conservando ruta y query string.
+  # El CDN de Hostinger reenvia el Host original, asi que no hay bucle; un host sin www no entra en
+  # la regla. config.js, seo.php y los archivos reales tambien redirigen, y es lo correcto.
+  RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
+  RewriteRule ^(.*)$ https://%1/$1 [R=301,L]
   RewriteRule ^(seo\.php|index\.html)$ - [L]
   RewriteRule ^$ /seo.php [L]
   # Rutas que arma la capa SEO (robots, sitemap, llms.txt para asistentes de IA y feed de Merchant
