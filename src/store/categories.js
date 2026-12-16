@@ -46,6 +46,8 @@ export default {
 		loading_categories: false,
 		loading_sub_categories: false,
 		loading_articles: false,
+		/* Acción a reintentar si falló el pedido vigente de la primera página. */
+		listing_error: null,
 		loading_brands: false,
 
 		/*
@@ -231,6 +233,16 @@ export default {
 		 */
 		nuevo_pedido_del_listado(state) {
 			state.pedido_del_listado++
+			state.listing_error = null
+		},
+		/**
+		 * Registra qué listado vigente falló y termina su carga.
+		 * @param {object} state
+		 * @param {string} action Acción de Vuex que obtiene la primera página.
+		 */
+		set_listing_error(state, action) {
+			state.listing_error = action
+			state.loading_articles = false
 		},
 		/**
 		 * Un pedido nuevo de la home: ver `pedido_de_la_home` en el state.
@@ -408,7 +420,7 @@ export default {
 						if (pedido !== state.pedido_del_listado) {
 							return
 						}
-						commit('setLoadingArticles', false)
+						commit('set_listing_error', 'getArticles')
 					})
 			}
 			let category_id = 0
@@ -472,7 +484,7 @@ export default {
 				if (pedido !== state.pedido_del_listado) {
 					return
 				}
-				commit('setLoadingArticles', false)
+				commit('set_listing_error', 'getArticles')
 			})
 		},
 		getIndex({ commit, state, rootGetters }) {
@@ -523,7 +535,7 @@ export default {
 				if (pedido !== state.pedido_del_listado) {
 					return
 				}
-				commit('setLoadingArticles', false)
+				commit('set_listing_error', 'getIndex')
 			})
 		},
 		searchArticles({ commit, state, rootGetters }, { refresh = false } = {}) {
@@ -599,7 +611,7 @@ export default {
 				if (pedido !== state.pedido_del_listado) {
 					return
 				}
-				commit('setLoadingArticles', false)
+				commit('set_listing_error', 'searchArticles')
 			})
 		},
 	},

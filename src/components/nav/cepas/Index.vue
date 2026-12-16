@@ -1,6 +1,7 @@
 <template>
 	<b-sidebar
     shadow
+    lazy
     @hidden="enableScroll"
     v-model="cepas_sidebar_visibility"
 	title="Cepas"

@@ -1,6 +1,7 @@
 <template>
 	<b-sidebar
 	shadow
+	lazy
 	@hidden="enableScroll"
 	v-model="categories_sidebar_visibility"
 	title="Categorías"

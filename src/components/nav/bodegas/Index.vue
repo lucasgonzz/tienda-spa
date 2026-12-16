@@ -1,6 +1,7 @@
 <template>
 	<b-sidebar
     shadow
+    lazy
     @hidden="enableScroll"
     v-model="bodegas_sidebar_visibility"
 	title="Bodegas"
