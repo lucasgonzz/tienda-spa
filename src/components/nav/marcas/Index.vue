@@ -1,6 +1,7 @@
 <template>
 	<b-sidebar
     shadow
+    lazy
     @hidden="enableScroll"
     v-model="brands_sidebar_visibility"
 	title="Marcas"

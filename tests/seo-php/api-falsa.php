@@ -63,12 +63,17 @@ $llms_full_ok = "# Tienda Falsa — catálogo completo\n\n> 2 productos publicad
 $feed_ok = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
     . '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>Tienda Falsa</title>'
     . '<link>https://x/</link><description>Productos</description></channel></rss>' . "\n";
+// Incluye una ficha para distinguir el catálogo completo de una respuesta con solo la portada.
+$sitemap_ok = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
+    . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url>'
+    . '<loc>https://x/articulos/malbec/7</loc></url></urlset>' . "\n";
 
 // Rutas de texto: llms, llms-full y feed-google.
 $mapa = array(
     '/api/seo/llms/7' => array('text/plain; charset=UTF-8', $llms_ok),
     '/api/seo/llms-full/7' => array('text/plain; charset=UTF-8', $llms_full_ok),
     '/api/seo/feed-google/7' => array('application/xml; charset=UTF-8', $feed_ok),
+    '/api/seo/sitemap/7' => array('application/xml; charset=UTF-8', $sitemap_ok),
 );
 
 if (isset($mapa[$ruta])) {

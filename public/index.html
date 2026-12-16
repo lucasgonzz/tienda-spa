@@ -180,7 +180,9 @@
     <!-- El aviso va DESPUES del contenido (mision seo-tiendas): era el primer texto del body y Google
          lo usaba como descripcion de la tienda. -->
     <noscript>
-      <strong>Para comprar en <%= htmlWebpackPlugin.options.title %> necesitás tener JavaScript activado.</strong>
+      <div data-nosnippet>
+        <strong>Para comprar en <%= htmlWebpackPlugin.options.title %> necesitás tener JavaScript activado.</strong>
+      </div>
     </noscript>
     <!-- built files will be auto injected -->
     <!--

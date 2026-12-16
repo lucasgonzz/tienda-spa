@@ -69,14 +69,17 @@ export default {
 	/**
 	 * Head de la home y de los listados por categoria / subcategoria / marca / bodega / cepa, con
 	 * las mismas reglas que tienda-api usa para el HTML del servidor (plan de seo-tiendas): el
-	 * titulo lo completa el titleTemplate de App.vue ("<nombre> | <comercio>", o solo el comercio
-	 * en la portada) y la canonica tiene que dar igual en los dos lados.
+	 * titleTemplate de App.vue completa el título generado. La portada puede traer un título
+	 * completo de Configuración online.
 	 */
 	metaInfo() {
-		let seo = this.seo_pagina
-		let titulo_completo = seo.nombre ? seo.nombre + ' | ' + this.commerce.company_name : this.commerce.company_name
+		const seo = this.seo_pagina
+		/* El título de la portada se guarda completo, con el nombre del comercio si se desea. */
+		const titulo_completo = seo.titulo_personalizado
+			|| (seo.nombre ? seo.nombre + ' | ' + this.commerce.company_name : this.commerce.company_name)
 		return {
-			title: seo.nombre || this.commerce.company_name,
+			title: seo.titulo_personalizado || seo.nombre || this.commerce.company_name,
+			...(seo.titulo_personalizado ? { titleTemplate: '%s' } : {}),
 			meta: [
 				{ vmid: 'description', name: 'description', content: seo.descripcion },
 				{ vmid: 'og:type', property: 'og:type', content: 'website' },
@@ -196,7 +199,7 @@ export default {
 		 * Nombre, descripcion y canonica de la pagina, resueltos desde la RUTA (no desde lo
 		 * elegido en el store, que puede quedar de una navegacion anterior). El modelo se busca
 		 * igual que getCategory() de App.vue: seo_slug(nombre) contra el parametro.
-		 * @returns {{nombre: (string|null), descripcion: string, canonica: string}}
+		 * @returns {{nombre: (string|null), titulo_personalizado?: string, descripcion: string, canonica: string}}
 		 */
 		seo_pagina() {
 			let comercio = this.commerce.company_name
@@ -208,6 +211,10 @@ export default {
 			let localidad = this.seo_localidad()
 
 			if (!categoria || categoria == 'ultimos-ingresados') {
+				/* Las versiones anteriores del sistema pueden no traer el campo nuevo. */
+				const configuracion = this.commerce.online_configuration || {}
+				const titulo_personalizado = this.seo_texto_plano(configuracion.home_seo_title)
+				const descripcion_personalizada = this.seo_texto_plano(configuracion.meta_description)
 				let top = this.$store.state.categories.categories
 					.filter(model => Number(model.articles_count) > 0)
 					.slice()
@@ -220,7 +227,8 @@ export default {
 				}
 				return {
 					nombre: null,
-					descripcion: this.seo_recortar(descripcion + this.seo_sufijo_compra()),
+					titulo_personalizado,
+					descripcion: this.seo_recortar(descripcion_personalizada || descripcion + this.seo_sufijo_compra()),
 					canonica: origen + '/',
 				}
 			}

@@ -64,7 +64,7 @@ id="articles-list">
 		<div
 		class="cont-models"
 		:class="{ 'cont-models--foto-completa': mostrar_foto_completa }"
-		v-if="articles.length">
+		v-if="articles.length && !listing_error">
 
 			<article-card
 			v-for="article in articles"
@@ -75,22 +75,33 @@ id="articles-list">
 			spinner="spiral"
 			:identifier="listing_request"
 			@infinite="infiniteHandler">
-				<div slot="no-more" class="not-results">
-					<span>
-						No hay mas artículos
-					</span>
-				</div>
-				<div slot="no-results">
+				<div slot="no-more"></div>
+				<div slot="no-results"></div>
+				<div slot="error" slot-scope="{ trigger }" class="not-results" data-nosnippet>
+					<p role="status">No pudimos cargar más productos.</p>
+					<button type="button" class="btn btn-outline-secondary" @click="trigger()">
+						Reintentar
+					</button>
 				</div>
 			</infinite-loading>
 
 		</div>
-		<p 
+		<div
+		v-else-if="listing_error"
+		class="text-center m-t-100 m-b-100"
+		data-nosnippet>
+			<p role="status">No pudimos cargar los productos.</p>
+			<button type="button" class="btn btn-outline-secondary" @click="retry_listing">
+				Reintentar
+			</button>
+		</div>
+		<div
 		v-else
-		class="text-with-icon m-t-100 m-b-100">
+		class="text-with-icon m-t-100 m-b-100"
+		data-nosnippet>
 			<i class="bi bi-search"></i>
 			No se encontraron resultados
-		</p>
+		</div>
 		
 	</div>
 	<div
@@ -162,6 +173,10 @@ export default {
 		},
 		loading_categories() {
 			return this.$store.state.categories.loading_categories
+		},
+		/** Devuelve la acción de carga que falló o null si el listado no tiene error. */
+		listing_error() {
+			return this.$store.state.categories.listing_error
 		},
 		/* Reinicia el estado de scroll cuando cambia el listado. */
 		listing_request() {
@@ -358,6 +373,13 @@ export default {
 			this.scroll++
 		},
 		/**
+		 * Reintenta la primera página del listado vigente, sin repetir el registro de búsqueda.
+		 * @returns {Promise}
+		 */
+		retry_listing() {
+			return this.$store.dispatch('categories/' + this.listing_error, { refresh: true })
+		},
+		/**
 		 * Pide una página del listado actual con el mismo vehículo que la primera.
 		 * @param {object} $state Controles del componente de scroll infinito.
 		 */
@@ -397,13 +419,15 @@ export default {
 					if (pedido !== this.listing_request || vehicle !== this.active_vehicle) {
 						return
 					}
-					let articles = res.data.articles.data
-					if (articles.length) {
-						this.$store.commit('categories/addArticles', articles)
-						$state.loaded()
-					} else {
+					/* Laravel informa la última página. Una API anterior puede omitirla. */
+					const pagination = res.data.articles
+					if (pagination.data.length) {
+						this.$store.commit('categories/addArticles', pagination.data)
+					}
+					if (!pagination.data.length || (Number.isInteger(pagination.last_page) && page >= pagination.last_page)) {
 						$state.complete()
-						console.log('complete')
+					} else {
+						$state.loaded()
 					}
 				})
 				.catch(err => {

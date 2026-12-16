@@ -96,8 +96,8 @@ export default {
 	mixins: [articles],
 	/**
 	 * Head de la ficha (mision seo-tiendas), con las mismas reglas que tienda-api usa para el HTML
-	 * del servidor: titulo "<nombre>[ - <bodega>]" (App.vue le agrega " | <comercio>"),
-	 * descripcion en texto plano de hasta 160 caracteres, canonica /articulos/<slug>/<commerce_id>,
+	 * del servidor. El título y la descripción de la tienda se pueden editar en el sistema.
+	 * De respaldo, App.vue agrega " | <comercio>" al título generado. La ficha conserva su canónica,
 	 * Open Graph de producto y JSON-LD Product. Todo con vmid para que vue-meta no duplique.
 	 */
 	metaInfo() {
@@ -110,14 +110,18 @@ export default {
 			}
 			return {}
 		}
-		let comercio = this.commerce.company_name
-		let titulo_completo = comercio ? this.title + ' | ' + comercio : this.title
+		const comercio = this.commerce.company_name
+		/* Los campos pertenecen a este canal y pueden faltar si la base todavía es anterior. */
+		const titulo_personalizado = this.seo_texto_plano(this.article.online_store_seo_title)
+		const descripcion_personalizada = this.seo_texto_plano(this.article.online_store_seo_description)
+		const titulo_completo = titulo_personalizado || (comercio ? this.title + ' | ' + comercio : this.title)
+		const descripcion = descripcion_personalizada ? this.seo_recortar(descripcion_personalizada) : this.description
 		let imagen = this.seo_imagen
 		let meta = [
-			{ vmid: 'description', name: 'description', content: this.description },
+			{ vmid: 'description', name: 'description', content: descripcion },
 			{ vmid: 'og:type', property: 'og:type', content: 'product' },
 			{ vmid: 'og:title', property: 'og:title', content: titulo_completo },
-			{ vmid: 'og:description', property: 'og:description', content: this.description },
+			{ vmid: 'og:description', property: 'og:description', content: descripcion },
 			{ vmid: 'og:url', property: 'og:url', content: this.seo_canonica },
 			{ vmid: 'twitter:card', name: 'twitter:card', content: imagen ? 'summary_large_image' : 'summary' },
 		]
@@ -125,7 +129,8 @@ export default {
 			meta.push({ vmid: 'og:image', property: 'og:image', content: imagen })
 		}
 		return {
-			title: this.title,
+			title: titulo_personalizado || this.title,
+			...(titulo_personalizado ? { titleTemplate: '%s' } : {}),
 			meta,
 			link: [
 				{ vmid: 'canonical', rel: 'canonical', href: this.seo_canonica },

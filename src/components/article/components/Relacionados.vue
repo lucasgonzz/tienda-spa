@@ -5,7 +5,8 @@
 	-->
 	<div
 	v-if="relacionados.length"
-	class="relacionados">
+	class="relacionados"
+	data-nosnippet>
 		<p class="relacionados__titulo">
 			Productos relacionados
 		</p>

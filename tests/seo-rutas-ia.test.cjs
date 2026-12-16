@@ -200,6 +200,44 @@ after(function () {
 	})
 })
 
+test('el sitemap sin caché señala una caída temporal y se recupera al volver la API', function () {
+	limpiar_estado()
+	fijar_modo('500')
+	return pedir(puerto_tienda, '/sitemap.xml').then(function (respuesta) {
+		assert.equal(respuesta.status, 503)
+		assert.equal(respuesta.headers['cache-control'], 'no-store')
+		assert.equal(respuesta.headers['retry-after'], '300')
+		assert.doesNotMatch(respuesta.body, /<urlset/)
+		return pedir(puerto_tienda, '/sitemap.xml', 'HEAD')
+	}).then(function (respuesta) {
+		assert.equal(respuesta.status, 503)
+		assert.equal(respuesta.body, '')
+		fijar_modo('ok')
+		return pedir(puerto_tienda, '/sitemap.xml')
+	}).then(function (respuesta) {
+		assert.equal(respuesta.status, 200)
+		assert.match(respuesta.headers['content-type'], /^application\/xml/)
+		assert.match(respuesta.body, /<loc>https:\/\/x\/articulos\/malbec\/7<\/loc>/)
+	})
+})
+
+test('el sitemap conserva el catálogo válido cacheado aunque caduque durante una caída', function () {
+	limpiar_estado()
+	return pedir(puerto_tienda, '/sitemap.xml').then(function (original) {
+		assert.equal(original.status, 200)
+		const archivo = path.join(path.dirname(archivo_de_cache('/sitemap.xml')), 'sitemap.xml')
+		const vencido = new Date(Date.now() - 7 * 60 * 60 * 1000)
+		fs.utimesSync(archivo, vencido, vencido)
+		fijar_modo('500')
+		return pedir(puerto_tienda, '/sitemap.xml').then(function (respuesta) {
+			assert.equal(respuesta.status, 200)
+			assert.equal(respuesta.body, original.body)
+			assert.equal(respuesta.headers['cache-control'], 'public, max-age=3600')
+			assert.equal(pedidos_a_la_api().filter(function (ruta) { return ruta.startsWith('/api/seo/sitemap/') }).length, 2)
+		})
+	})
+})
+
 test('CA18: /llms.txt, /llms-full.txt y /feed/google.xml salen de la API con sus cabeceras', function () {
 	limpiar_estado()
 	const esperado_llms = '# Tienda Falsa\n\n> Tienda online de Tienda Falsa en Córdoba. Vinos, Quesos.\n\n## Catálogo\n- [Mapa del sitio](https://x/sitemap.xml)\n'

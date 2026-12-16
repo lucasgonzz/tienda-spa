@@ -11,6 +11,7 @@
  * Que hace (lo llama public/.htaccess para toda ruta que no es un archivo real):
  *   - /robots.txt  → lo genera aca (Disallow de las rutas privadas + Sitemap: https://<host>/sitemap.xml).
  *   - /sitemap.xml → proxy de  GET {API}/api/seo/sitemap/{commerce_id}?sitio=...   (cache 6 h).
+ *     Si la API falla y no hay copia previa, responde 503 para que el buscador vuelva a intentar.
  *   - cualquier otra ruta:
  *       GET {API}/api/seo/pagina/{commerce_id}?ruta=<path>&sitio=<https://host>   (timeout 3 s, cache 15 min)
  *       y con esa respuesta ("Contrato A" de la mision) reemplaza en index.html la region
@@ -660,20 +661,24 @@ function seo_texto_valido($tipo, $cuerpo)
 }
 
 /**
- * Responde 404 en texto plano y corta. Es lo que se contesta cuando la API no puede armar la ruta de
- * texto (API vieja, caida o respuesta invalida) y no hay cache: nunca el index con 200, que seria un
- * soft-404 con extension .txt. El resto de la tienda no se entera.
+ * Responde en texto plano cuando la ruta de texto no tiene un cuerpo válido ni caché.
  *
+ * @param int $estado 404 para rutas de texto; 503 para el sitemap temporalmente no disponible.
  * @return void
  */
-function seo_responder_texto_no_disponible()
+function seo_responder_texto_no_disponible($estado = 404)
 {
     while (ob_get_level() > 0) {
         ob_end_clean();
     }
-    http_response_code(404);
+    http_response_code($estado);
     header('Content-Type: text/plain; charset=utf-8');
-    header('Cache-Control: no-cache');
+    if ($estado === 503) {
+        header('Cache-Control: no-store');
+        header('Retry-After: 300');
+    } else {
+        header('Cache-Control: no-cache');
+    }
     if (!seo_es_head()) {
         echo "No disponible.\n";
     }
@@ -763,11 +768,8 @@ function seo_responder_sitemap($host)
         }
     }
     if ($xml === null) {
-        // Sin API y sin cache: un sitemap minimo con la home. Sigue siendo un sitemap valido.
-        $home = $host !== '' ? 'https://' . $host . '/' : '/';
-        $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
-            . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>'
-            . htmlspecialchars($home, ENT_QUOTES | ENT_XML1, 'UTF-8') . '</loc></url></urlset>' . "\n";
+        // No presentar un catálogo parcial como un reemplazo exitoso del sitemap.
+        seo_responder_texto_no_disponible(503);
     }
     while (ob_get_level() > 0) {
         ob_end_clean();
