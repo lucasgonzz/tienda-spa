@@ -34,10 +34,13 @@ import categories from '@/mixins/categories'
 export default {
 	mixins: [categories],
 	computed: {
+		/**
+		 * Criterio de orden del listado. Al cambiarlo se vuelve a pedir a la API, que es quien
+		 * ordena; el navegador no reordena lo recibido.
+		 */
 		order_by: {
 			set(value) {
 				this.$store.commit('categories/setOrderBy', value)
-				this.$store.commit('categories/setOrder')
 				this.$store.dispatch('categories/getArticles')
 			},
 			get() {
