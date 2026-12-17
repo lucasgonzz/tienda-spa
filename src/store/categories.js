@@ -97,27 +97,6 @@ export default {
 		setOrderBy(state, value) {
 			state.order_by = value
 		},
-		setOrder(state) {
-			console.log('setOrder')
-			if (state.order_by == 'precio-mayor-menor') {
-				state.articles.sort((a, b) => (a.price - b.price))
-			}
-			if (state.order_by == 'precio-menor-mayor') {
-				state.articles.sort((a, b) => (b.price - a.price))
-			}
-			if (state.order_by == 'a-z') {
-				state.articles.sort((a, b) => (a.name > b.name) ? 1 : -1)
-			}
-			if (state.order_by == 'z-a') {
-				state.articles.sort((a, b) => (b.name > a.name) ? 1 : -1)
-			}
-			if (state.order_by == 'fecha-menor-mayor') {
-				state.articles.sort((a, b) => (new Date(a.created_at) - new Date(b.created_at)))
-			}
-			if (state.order_by == 'fecha-mayor-menor') {
-				state.articles.sort((a, b) => (new Date(b.created_at) - new Date(a.created_at)))
-			}
-		},
 		setArticles(state, value) {
 			state.articles = value
 		},
@@ -412,8 +391,8 @@ export default {
 							commit('set_vehicle_last_page', res.data.articles.last_page)
 						}
 						let articles = res.data.articles.data
+						/* El orden lo resuelve la API (elegido y con stock primero): no reordenar acá. */
 						commit('setArticles', articles)
-						commit('setOrder')
 					})
 					.catch(err => {
 						console.log(err)
@@ -476,8 +455,8 @@ export default {
 				// })
 
 				// commit('setArticles', articles_ordenados)
+				/* El orden lo resuelve la API (elegido y con stock primero): no reordenar acá. */
 				commit('setArticles', articles)
-				commit('setOrder')
 			})
 			.catch(err => {
 				console.log(err)
