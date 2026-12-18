@@ -115,6 +115,7 @@
 				</b-row>
 			</div>
 		</b-col>
+		<legal-links></legal-links>
 		<copyright-component></copyright-component>
 	</b-row>
 </template>
@@ -129,6 +130,7 @@ export default {
 	mixins: [categories],
 	components: {
 		CopyrightComponent: () => import('@/components/common/footer/Copyright'),
+		LegalLinks: () => import('@/components/common/footer/LegalLinks'),
 	},
 	computed: {
 		footer_configuration() {
