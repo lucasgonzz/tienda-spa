@@ -26,6 +26,7 @@ import Cards from '../views/Cards.vue'
 import Location from '../views/Location.vue'
 import TerminosCondiciones from '../views/TerminosCondiciones.vue'
 import PoliticaDePrivacidad from '../views/PoliticaDePrivacidad.vue'
+import PoliticaDeDevoluciones from '../views/PoliticaDeDevoluciones.vue'
 import Thanks from '../views/Thanks.vue'
 import Maps from '../views/Maps.vue'
 import Contacto from '../views/Contacto.vue'
@@ -194,6 +195,11 @@ Vue.use(VueRouter)
         path: '/politica-de-privacidad',
         name: 'PoliticaDePrivacidad',
         component: PoliticaDePrivacidad
+    },
+    {
+        path: '/politica-de-devoluciones',
+        name: 'PoliticaDeDevoluciones',
+        component: PoliticaDeDevoluciones
     },
     {
         path: '/gracias-por-tu-compra',
