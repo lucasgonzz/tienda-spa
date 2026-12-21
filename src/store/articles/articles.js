@@ -65,6 +65,15 @@ export default {
 		 * `pedido_del_listado` en store/categories.js.
 		 */
 		pedido_de_la_ficha: 0,
+		/*
+		 * 🔴 true SÓLO cuando la API confirmó que el producto no existe: respondió 200 con
+		 * `article: null` al pedido vigente de la ficha. Es la única señal de "no existe" (ver
+		 * `getArticleToShow`). views/Article.vue lo usa para emitir `noindex,follow`: una falla de
+		 * carga (red, 4xx, 5xx, cuerpo deformado) deja `article_to_show` en null igual, pero NO lo
+		 * prende, para que Google no saque del índice una ficha que existe y falló un instante.
+		 * Vuelve a false al salir cada pedido de la ficha y al poner un artículo real en el store.
+		 */
+		ficha_inexistente: false,
 	},
 	mutations: {
 		setArticles(state, articles) {
@@ -141,6 +150,19 @@ export default {
 				}
 			}
 			state.article_to_show = article
+			// Un artículo real en el store descarta la marca de "no existe" de un pedido anterior
+			if (article) {
+				state.ficha_inexistente = false
+			}
+		},
+		/**
+		 * Marca o desmarca que la ficha pedida no existe: ver `ficha_inexistente` en el state.
+		 *
+		 * @param {object} state
+		 * @param {boolean} value
+		 */
+		set_ficha_inexistente(state, value) {
+			state.ficha_inexistente = value
 		},
 		setAmount(state, value) {
 			state.amount = value
@@ -203,6 +225,8 @@ export default {
 			commit('setLoadingArticleToShow', true)
 			/* Guarda del catch: ver `pedido_de_la_ficha` en el state. */
 			commit('nuevo_pedido_de_la_ficha')
+			// El pedido nuevo arranca sin la marca de "no existe" de la ficha anterior (no se arrastra)
+			commit('set_ficha_inexistente', false)
 			const pedido = state.pedido_de_la_ficha
 			return axios.get(url)
 			.then(res => {
@@ -218,6 +242,13 @@ export default {
 				console.log(res.data.article)
 				commit('setLoadingArticleToShow', false)
 				commit('setArticleToShow', res.data.article)
+				/*
+				 * 🔴 `article: null` explícito = la API dice que no existe (slug inválido o artículo no
+				 * habilitado para la lista). Estricto (`=== null`): una respuesta 200 deformada, sin la
+				 * clave `article`, es una falla de carga y no marca nada. Va después de setArticleToShow
+				 * porque éste apaga la marca cuando hay un artículo real.
+				 */
+				commit('set_ficha_inexistente', !!res.data && res.data.article === null)
 			})
 			.catch(err => {
 				console.log(err)
@@ -242,6 +273,9 @@ export default {
 				 * responde 200 con `article: null`, igual que un slug que no existe, y eso ya lo
 				 * maneja el `.then` de arriba, que deja el artículo en null y la vista muestra la
 				 * misma pantalla.
+				 *
+				 * Este catch NUNCA prende `ficha_inexistente`: una falla de carga no es "no existe", y
+				 * la ficha no debe salir como `noindex` por un corte de red o un 5xx.
 				 */
 				if (pedido !== state.pedido_de_la_ficha) {
 					return
