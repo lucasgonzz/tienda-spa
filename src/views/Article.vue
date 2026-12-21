@@ -99,10 +99,15 @@ export default {
 	 * del servidor. El título y la descripción de la tienda se pueden editar en el sistema.
 	 * De respaldo, App.vue agrega " | <comercio>" al título generado. La ficha conserva su canónica,
 	 * Open Graph de producto y JSON-LD Product. Todo con vmid para que vue-meta no duplique.
+	 *
+	 * Sin artículo, `noindex,follow` sólo si la API confirmó que no existe (`ficha_inexistente` del
+	 * store: 200 con `article: null`). Si falló la carga (red, 4xx, 5xx, cuerpo deformado) devuelve {}:
+	 * rigen los valores de App.vue, sin robots y con canónica, y la pantalla de "No pudimos cargar este
+	 * producto" con Reintentar se muestra igual.
 	 */
 	metaInfo() {
 		if (!this.article) {
-			if (this.articulo_no_encontrado) {
+			if (this.articulo_no_encontrado && this.$store.state.articles.ficha_inexistente) {
 				return {
 					meta: [{ vmid: 'robots', name: 'robots', content: 'noindex,follow' }],
 					link: [],
